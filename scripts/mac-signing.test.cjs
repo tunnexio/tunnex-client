@@ -89,7 +89,7 @@ test('D1/D2/D11: signing runs only in the tag/dry-run job that names the environ
   // the dry-run branch never reaches the release job
   assert.match(job(yml, 'release'), /^\s{4}if: startsWith\(github\.ref, 'refs\/tags\/v'\)\s*$/m);
   assert.match(signed, /^\s{4}environment: macos-signing\s*$/m);
-  assert.match(signed, /^\s{4}runs-on: macos-latest\s*$/m);
+  assert.match(signed, /^\s{4}runs-on: macos-(latest|15-intel)\s*$/m);
   assert.ok(!job(yml, 'client').includes('macos-signing'), 'the build matrix must not name the environment');
   assert.ok(!job(yml, 'release').includes('secrets.CSC_'), 'release must not touch signing secrets');
 });

@@ -213,7 +213,9 @@ jobs:
     # environment's deployment policy allows exactly these two refs.
     if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/release/signing-dryrun'
     environment: macos-signing
-    runs-on: macos-latest
+    # Intel runner: GitHub's macOS arm64 pool repeatedly could not start this job ("not acquired",
+    # capacity). The pkg is still universal (stage-helper.sh and electron-builder --universal).
+    runs-on: macos-15-intel
     # Apple's first notarizations for a new team can be slow; the build itself takes ~15 minutes.
     timeout-minutes: 120
     env:
