@@ -262,3 +262,26 @@ test("D3: real pkgutil/spctl output for unsigned and Apple-signed packages is re
   assert.ok(!pkgutilAccepts(apple, TEAM_ID));
   assert.ok(!spctlAccepts("/Library/Updates/x/CLTools_macOS_SDK.pkg: accepted\nsource=Apple Installer\norigin=Software Update\n"));
 });
+
+// Real output of the S6.5b signed dry-run pkg (run 51542464473), captured 2026-12-24 on macOS.
+// The holder's name is replaced; the parser never looks at it.
+test("D3: the real signed and notarized Tunnex pkg is accepted", () => {
+  const pkgutil = `Package "Tunnex-macOS-universal.pkg":
+   Status: signed by a developer certificate issued by Apple for distribution
+   Notarization: trusted by the Apple notary service
+   Signed with a trusted timestamp on: 2026-12-24 08:14:05 +0000
+   Certificate Chain:
+    1. Developer ID Installer: Holder Name (QHCA5XZBD2)
+       Expires: 2028-01-23 05:05:59 +0000
+    2. Developer ID Certification Authority
+       Expires: 2031-09-17 00:00:00 +0000
+    3. Apple Root CA
+       Expires: 2035-02-09 21:40:36 +0000
+`;
+  const spctl = `/tmp/Tunnex-macOS-universal.pkg: accepted
+source=Notarized Developer ID
+origin=Developer ID Installer: Holder Name (QHCA5XZBD2)
+`;
+  assert.ok(pkgutilAccepts(pkgutil, TEAM_ID));
+  assert.ok(spctlAccepts(spctl));
+});
