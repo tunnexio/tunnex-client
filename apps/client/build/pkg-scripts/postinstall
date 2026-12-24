@@ -85,8 +85,10 @@ if [ -n "$CONSOLE_USER" ] && [ "$CONSOLE_USER" != "root" ] && [ "$CONSOLE_USER" 
     && [ "$(stat -f%Su "$MARKER" 2>/dev/null)" = "$CONSOLE_USER" ] \
     && [ -n "$(find "$MARKER" -mmin -60 2>/dev/null)" ]; then
     rm -f "$MARKER"
-    CONSOLE_UID="$(id -u "$CONSOLE_USER")"
-    launchctl asuser "$CONSOLE_UID" sudo -u "$CONSOLE_USER" /usr/bin/open -a "$APP" || true
+    CONSOLE_UID="$(id -u "$CONSOLE_USER" 2>/dev/null || true)"
+    if [ -n "$CONSOLE_UID" ]; then
+      launchctl asuser "$CONSOLE_UID" sudo -u "$CONSOLE_USER" /usr/bin/open -a "$APP" || true
+    fi
   fi
 fi
 exit 0

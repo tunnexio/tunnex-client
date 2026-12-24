@@ -65,6 +65,10 @@ export function realUpdaterDeps(): UpdaterDeps {
       if (total > MAX_INSTALLER_BYTES) throw new Error("installer too large");
       const hash = createHash("sha256");
       const out = fs.createWriteStream(dest, { mode: 0o600 });
+      // A write error (full disk, temp folder removed) must reject this download, never surface
+      // as an unhandled 'error' event that takes the main process (and the tunnel) down.
+      let writeError: Error | null = null;
+      out.on("error", (e) => { writeError = e; });
       let bytes = 0;
       let lastReport = 0;
       try {
@@ -75,7 +79,13 @@ export function realUpdaterDeps(): UpdaterDeps {
           bytes += value.byteLength;
           if (bytes > MAX_INSTALLER_BYTES) throw new Error("installer too large");
           hash.update(value);
-          if (!out.write(value)) await new Promise<void>(r => out.once("drain", () => r()));
+          if (writeError) throw writeError;
+          if (!out.write(value)) {
+            await new Promise<void>((resolve, reject) => {
+              out.once("drain", () => resolve());
+              out.once("error", reject);
+            });
+          }
           if (bytes - lastReport > 1024 * 1024 || bytes === total) {
             lastReport = bytes;
             onProgress(bytes, total || bytes);
@@ -83,8 +93,9 @@ export function realUpdaterDeps(): UpdaterDeps {
         }
         onProgress(bytes, total || bytes);
       } finally {
-        await new Promise<void>((resolve, reject) => out.end((e?: Error | null) => (e ? reject(e) : resolve())));
+        await new Promise<void>((resolve) => out.end(() => resolve()));
       }
+      if (writeError) throw writeError;
       return { bytes, sha256: hash.digest("hex"), file: dest };
     },
     async fetchText(url, signal) {

@@ -245,3 +245,20 @@ test("D6: the app and the postinstall agree on the relaunch marker, and the post
   assert.ok(script.includes('/usr/bin/open -a "$APP"'), "opens only our installed app");
   assert.ok(script.indexOf("relaunch-after-update") > script.indexOf('launchctl bootstrap system "$PLIST"'), "reopen only after the helper is back");
 });
+
+// Real outputs captured on macOS 2026-12-24 (unsigned Tunnex pkg; an Apple-signed Software Update
+// pkg). Both must be refused: neither is a Developer ID Installer of our team.
+test("D3: real pkgutil/spctl output for unsigned and Apple-signed packages is refused", () => {
+  assert.ok(!pkgutilAccepts(`Package "Tunnex-macOS-universal.pkg":\n   Status: no signature\n`, TEAM_ID));
+  assert.ok(!spctlAccepts("/Users/x/Downloads/Tunnex-macOS-universal.pkg: rejected\nsource=no usable signature\n"));
+  const apple = `Package "CLTools_macOS_SDK.pkg":
+   Status: signed Apple Software
+   Signed with a trusted timestamp on: 2026-11-30 06:12:40 +0000
+   Certificate Chain:
+    1. Software Update
+       Expires: 2029-04-14 21:28:23 +0000
+    2. Apple Software Update Certification Authority
+`;
+  assert.ok(!pkgutilAccepts(apple, TEAM_ID));
+  assert.ok(!spctlAccepts("/Library/Updates/x/CLTools_macOS_SDK.pkg: accepted\nsource=Apple Installer\norigin=Software Update\n"));
+});
