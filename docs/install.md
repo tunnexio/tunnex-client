@@ -1,16 +1,15 @@
 # Installing Tunnex (desktop)
 
-The S6.5a builds are **unsigned** — no Apple Developer ID, no Windows code-signing
-certificate yet (that's a later milestone). The apps are safe, but macOS Gatekeeper and
-Windows SmartScreen will warn on first launch because they can't verify a signature.
-Here's how to install past those warnings, and how to verify you got the real file.
+From **v0.1.15** the macOS installer is **signed with Apple Developer ID and notarized by Apple**:
+it opens with no Gatekeeper warning. The Windows installer is not code-signed yet, so
+SmartScreen still warns once (section 3). Below: how to verify the file and install it.
 
 ---
 
 ## 1. Verify your download (both platforms)
 
 Every release ships a `SHA256SUMS` file. Check the installer you downloaded matches the
-hash published on the release page (this is how you trust an unsigned build):
+hash published on the release page:
 
 - **macOS:** `shasum -a 256 Tunnex-<version>-universal.dmg`
 - **Windows (PowerShell):** `Get-FileHash .\Tunnex-Setup-<version>.exe -Algorithm SHA256`
@@ -25,12 +24,12 @@ Tunnex ships as a **`.pkg` installer**. It installs the app to **/Applications**
 the privileged helper during install (one admin prompt) — so you are NOT prompted on first
 Connect, and the app runs from a fixed path (no "caller not trusted" issues).
 
-1. Open **`Tunnex-<version>.pkg`**. Unsigned, so Gatekeeper warns:
-   - **macOS 14 and earlier:** right-click the `.pkg` → **Open** → **Open**.
-   - **macOS 15 (Sequoia)+:** try to open it once (blocked), then **System Settings →
-     Privacy & Security** → **"Tunnex… was blocked"** → **Open Anyway**.
-   - **No-warning path:** download the `.pkg` with `curl -LO "<url>"` (curl downloads aren't
-     quarantined), then `open Tunnex-<version>.pkg`.
+1. Open **`Tunnex-macOS-universal.pkg`** (double-click). It is signed and notarized, so macOS opens
+   it without a warning. To check it yourself:
+   `pkgutil --check-signature Tunnex-macOS-universal.pkg` shows a **Developer ID Installer**
+   certificate and "Notarization: trusted by the Apple notary service".
+   - Releases **before v0.1.15** were unsigned: right-click the `.pkg` → **Open** (macOS 14 and
+     earlier), or **System Settings → Privacy & Security → Open Anyway** (macOS 15+).
 2. Step through the installer. It asks for your **password once** — that's Tunnex installing
    its VPN helper (a small root component that manages the WireGuard tunnel + kill-switch).
 3. Launch **Tunnex** from **/Applications**.
@@ -69,11 +68,15 @@ through Tunnex. Use the **tray/menu-bar icon** to connect/disconnect without the
 
 ---
 
-## Why unsigned?
+## Signing
 
-Signing (Apple notarization + a Windows EV certificate) is a later milestone tied to public
-distribution. Until then these steps are the trade-off for an early build. A signed release
-will install with no warnings and enable automatic updates.
+- **macOS (v0.1.15+):** Developer ID signed and notarized; the app updates itself from
+  Settings → About ("Update to vX"), verifying the installer's signature before it runs.
+  The first time a Mac moves from an unsigned build to a signed one, macOS asks once whether
+  Tunnex may use its saved sign-in in the keychain: enter your Mac password and choose
+  **Always Allow**.
+- **Windows:** not code-signed yet (see `docs/code-signing.md`); updates are downloaded from the
+  website until it is.
 
 ## First sign-in — the bootstrap admin
 
