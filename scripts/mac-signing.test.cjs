@@ -9,14 +9,15 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
 
-// Text of one top-level job in ci.yml: from "  <name>:" to the next two-space key.
+// Text of one top-level job in ci.yml: from "  <name>:" to the next two-space key or comment
+// (the comment block above the next job belongs to that job, not this one).
 function job(yml, name) {
   const lines = yml.split('\n');
   const start = lines.findIndex(l => l === `  ${name}:`);
   assert.notEqual(start, -1, `job ${name} missing from ci.yml`);
   let end = lines.length;
   for (let i = start + 1; i < lines.length; i++) {
-    if (/^  [A-Za-z0-9_-]+:\s*$/.test(lines[i])) { end = i; break; }
+    if (/^  (#|[A-Za-z0-9_-]+:\s*$)/.test(lines[i])) { end = i; break; }
   }
   return lines.slice(start, end).join('\n');
 }
@@ -64,7 +65,8 @@ test('D5: helper is Developer-ID signed with hardened runtime and no entitlement
   const signed = sh.match(/codesign --force --options runtime --timestamp[^\n]*/);
   assert.ok(signed, 'Developer ID codesign line missing');
   assert.ok(signed[0].includes('--identifier io.tunnex.helper'));
-  assert.ok(!/--entitlements/.test(sh), 'the helper must not get entitlements');
+  const codesignLines = sh.split('\n').filter(l => /^\s*codesign /.test(l));
+  assert.ok(!codesignLines.some(l => l.includes('--entitlements')), 'the helper must not get entitlements');
   // the ad-hoc path is kept for unsigned builds
   assert.ok(sh.includes('codesign --force --sign - --timestamp=none'));
 });
@@ -96,7 +98,7 @@ test('D3/D4: keychain gets the pinned Apple intermediate and must show both iden
   assert.match(signed, /Developer ID Application/);
   assert.match(signed, /Developer ID Installer/);
   assert.ok(signed.includes('--config.mac.identity="$APPLE_TEAM_ID"'));
-  assert.ok(!signed.includes('CSC_LINK: ${{'), 'electron-builder must not import CSC_LINK itself (D3)');
+  assert.ok(!/^\s+CSC_(INSTALLER_)?LINK: \$\{\{/m.test(signed), 'electron-builder must not import CSC_LINK itself (D3)');
 });
 
 test('D7: notarize, staple and assess the pkg before checksums; checks run on the final artifacts', () => {

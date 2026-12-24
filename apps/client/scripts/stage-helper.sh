@@ -1,7 +1,13 @@
 #!/bin/bash
 # S6.5a, build the Go privilege helper and stage it into build/helper for
-# electron-builder to bundle as an extraResource. Ad-hoc-signed (no Developer ID ,
-# that's S6.5b). Usage: stage-helper.sh [mac|win]  (default: current platform).
+# electron-builder to bundle as an extraResource. Usage: stage-helper.sh [mac|win]
+# (default: current platform).
+#
+# macOS signing (S6.5b D5): ad-hoc by default. When TUNNEX_MAC_SIGN_IDENTITY is set (the
+# tag-only signed CI job sets it to the Developer ID Application identity hash, and
+# TUNNEX_MAC_SIGN_KEYCHAIN to its temporary keychain) the helper is signed with Developer ID,
+# hardened runtime, a secure timestamp and NO entitlements. electron-builder never re-signs it
+# (mac.signIgnore).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -22,12 +28,22 @@ case "$TARGET" in
     CGO_ENABLED=1 GOARCH=amd64 CC="clang -arch x86_64" go build -C "$HELPER_SRC" -o "$OUT/tunnex-helper.amd64" ./cmd/tunnex-helper
     lipo -create -output "$OUT/tunnex-helper" "$OUT/tunnex-helper.arm64" "$OUT/tunnex-helper.amd64"
     rm -f "$OUT/tunnex-helper.arm64" "$OUT/tunnex-helper.amd64"
-    # Ad-hoc sign so the copied-to-/usr/local binary can exec on Apple Silicon
-    # (an unsigned/invalidated mach-o gets Killed:9). Re-signed again at install time.
-    codesign --force --sign - --timestamp=none "$OUT/tunnex-helper"
+    if [ -n "${TUNNEX_MAC_SIGN_IDENTITY:-}" ]; then
+      # Developer ID: the identity that notarization and Gatekeeper accept. No --entitlements:
+      # a root LaunchDaemon needs none, and none means library validation stays on.
+      # (the ${a[@]+...} form: macOS /bin/bash 3.2 treats an empty array as unset under set -u)
+      KEYCHAIN_ARGS=()
+      if [ -n "${TUNNEX_MAC_SIGN_KEYCHAIN:-}" ]; then KEYCHAIN_ARGS=(--keychain "$TUNNEX_MAC_SIGN_KEYCHAIN"); fi
+      codesign --force --options runtime --timestamp --identifier io.tunnex.helper --sign "$TUNNEX_MAC_SIGN_IDENTITY" ${KEYCHAIN_ARGS[@]+"${KEYCHAIN_ARGS[@]}"} "$OUT/tunnex-helper"
+      codesign --verify --strict --verbose=2 "$OUT/tunnex-helper"
+    else
+      # Ad-hoc sign so the copied-to-/usr/local binary can exec on Apple Silicon
+      # (an unsigned/invalidated mach-o gets Killed:9).
+      codesign --force --sign - --timestamp=none "$OUT/tunnex-helper"
+    fi
     echo ">> staged: $OUT/tunnex-helper"
     lipo -info "$OUT/tunnex-helper"
-    codesign -dv "$OUT/tunnex-helper" 2>&1 | grep -E 'Signature|Identifier' | head -2 || true
+    codesign -dv "$OUT/tunnex-helper" 2>&1 | grep -E 'Signature|Identifier|Authority=Developer ID|flags' | head -4 || true
     ;;
   win)
     echo ">> building windows amd64 helper (pure Go, WFP/wintun via x/sys/windows)"

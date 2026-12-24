@@ -31,12 +31,20 @@ if [ -L "$LOG" ]; then rm -f "$LOG"; fi
 touch "$LOG"
 chown root:wheel "$LOG"
 chmod 600 "$LOG"
+# S6.5b D9: stop the running daemon and REPLACE the file, never overwrite it in place. Copying
+# over the same file while the old helper ran is what got the new one Killed:9 on Apple Silicon
+# (the kernel keeps the old signature for that file); a new file has no stale signature. The
+# Developer ID signature from the build is then kept: re-signing here would replace it.
+launchctl bootout system "$PLIST" 2>/dev/null || true
+rm -f "$DEST"
 cp "$HELPER_SRC" "$DEST"
 chown root:wheel "$DEST"
 chmod 755 "$DEST"
-# Re-apply an ad-hoc signature in place (a copied mach-o gets Killed:9 on Apple Silicon
-# otherwise). The production Developer ID signature lands at S6.5b.
-codesign --force --sign - "$DEST" || true
+# Only an unsigned development build can arrive without a valid signature; ad-hoc sign that one
+# so it can execute. A signed release passes this check and is left untouched.
+if ! codesign --verify --strict "$DEST" 2>/dev/null; then
+  codesign --force --sign - "$DEST" || true
+fi
 
 # Reference the pf anchor from /etc/pf.conf (backup first) so the kill-switch anchor is
 # evaluated — mirrors the dev-install.
@@ -63,6 +71,5 @@ cat > "$PLIST" <<PL
 PL
 chown root:wheel "$PLIST"
 chmod 644 "$PLIST"
-launchctl bootout system "$PLIST" 2>/dev/null || true
 launchctl bootstrap system "$PLIST"
 exit 0
