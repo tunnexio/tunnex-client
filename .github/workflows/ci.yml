@@ -59,7 +59,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # macOS on the Intel pool: the arm64 pool repeatedly could not start jobs (capacity).
+        os: [macos-15-intel, windows-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -86,7 +87,7 @@ jobs:
       # job cannot catch a broken /etc/resolver implementation. Exercise the
       # helper natively before packaging the macOS installer.
       - name: Helper — native macOS build + vet + test
-        if: matrix.os == 'macos-latest'
+        if: matrix.os == 'macos-15-intel'
         working-directory: apps/helper
         env:
           GOFLAGS: -mod=readonly
@@ -100,21 +101,21 @@ jobs:
           node-version-file: '.nvmrc'
 
       - name: NAT proof — compile and unprivileged tests (not a live walk)
-        if: matrix.os == 'macos-latest'
+        if: matrix.os == 'macos-15-intel'
         working-directory: apps/helper
         run: go test -mod=readonly -tags natproof ./...
 
       - name: NAT AWS runner — offline transport selection regression
-        if: matrix.os == 'macos-latest'
+        if: matrix.os == 'macos-15-intel'
         run: node --test scripts/nat0-aws-run.test.cjs
 
       - name: NAT proof — compile and unprivileged tests (not a live walk)
-        if: matrix.os == 'macos-latest'
+        if: matrix.os == 'macos-15-intel'
         working-directory: apps/helper
         run: go test -mod=readonly -tags natproof ./...
 
       - name: NAT AWS runner — offline transport selection regression
-        if: matrix.os == 'macos-latest'
+        if: matrix.os == 'macos-15-intel'
         run: node --test scripts/nat0-aws-run.test.cjs
 
       - name: Install (electron binary skipped — CI never launches it)
@@ -143,7 +144,7 @@ jobs:
           pnpm --filter @tunnex/web exec vitest run test/clientapp.test.tsx test/clienthandshake.test.tsx test/beampanel.test.tsx test/beamsharedpanel.test.tsx test/beamnotifications.test.tsx test/sharingcopy.test.ts
 
       - name: Client — package macOS installer (universal)
-        if: matrix.os == 'macos-latest'
+        if: matrix.os == 'macos-15-intel'
         env:
           GOFLAGS: -mod=readonly
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
@@ -177,7 +178,7 @@ jobs:
           bash apps/client/scripts/sha256sums.sh
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: matrix.os == 'macos-latest'
+        if: matrix.os == 'macos-15-intel'
         with:
           name: tunnex-macos-installer
           if-no-files-found: error
@@ -213,7 +214,9 @@ jobs:
     # environment's deployment policy allows exactly these two refs.
     if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/release/signing-dryrun'
     environment: macos-signing
-    runs-on: macos-latest
+    # Intel runner: GitHub's macOS arm64 pool repeatedly could not start this job ("not acquired",
+    # capacity). The pkg is still universal (stage-helper.sh and electron-builder --universal).
+    runs-on: macos-15-intel
     # Apple's first notarizations for a new team can be slow; the build itself takes ~15 minutes.
     timeout-minutes: 120
     env:
@@ -307,7 +310,12 @@ jobs:
             echo "::error::Apple Developer ID G2 intermediate fingerprint mismatch: $FP"
             exit 1
           fi
-          security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$KC"
+          # Some runner images already carry this intermediate; "already exists" is fine, the
+          # identity check below is what decides. Any other import error still fails.
+          if ! CA_OUT="$(security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$KC" 2>&1)"; then
+            echo "$CA_OUT"
+            echo "$CA_OUT" | grep -q "already exists" || exit 1
+          fi
 
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KC_PASS" "$KC" > /dev/null
           # shellcheck disable=SC2046
