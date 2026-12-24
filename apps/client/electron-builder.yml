@@ -1,8 +1,8 @@
-# S6.5a UNSIGNED packaging. No codesign identity, no notarization, no auto-update
-# feed — those are S6.5b (trigger: public beta / first outside-circle distribution).
-# electron-builder still ad-hoc-signs the .app (codesign -s -); the bundled Go helper
-# is ad-hoc-signed separately in scripts/stage-helper.sh (extraResources are not signed
-# by the app's codesign pass).
+# Packaging. Unsigned by default (mac.identity: null): every pull-request and branch build stays
+# exactly as S6.5a made it. S6.5b: the tag-only CI job `client-macos-signed` passes
+# --config.mac.identity=<Team ID> and Developer-ID-signs, notarizes and staples the .pkg
+# (docs/S6.5b-mac-signing-decisions.md). The Go helper is always signed by
+# scripts/stage-helper.sh, never by electron-builder (see mac.signIgnore). No auto-update feed.
 appId: io.tunnex.desktop
 productName: Tunnex
 copyright: Tunnex
@@ -66,8 +66,21 @@ mac:
     - target: pkg
       arch: universal
   category: public.app-category.utilities
-  # Unsigned: no Developer ID. null = ad-hoc sign only, never attempt a real identity.
+  # ⛔ KEEP null. It is what keeps branch and pull-request builds unsigned; the signed tag job
+  # overrides it on the command line (S6.5b D10). Everything below only applies when an identity
+  # is passed.
   identity: null
+  hardenedRuntime: true
+  # D6: allow-jit only, for the app and for Electron's own helper processes.
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.inherit.plist
+  # D7: the CI job notarizes and staples the .pkg itself (Gatekeeper checks the pkg's ticket);
+  # electron-builder must not also submit the .app.
+  notarize: false
+  # D5: the privileged helper is Developer-ID signed by stage-helper.sh with NO entitlements.
+  # Letting @electron/osx-sign re-sign it would give a root LaunchDaemon the inherit entitlements.
+  signIgnore:
+    - "/Contents/Resources/helper/tunnex-helper$"
   # The staged helper is ALREADY a universal (fat) mach-o, byte-identical in both the
   # x64 and arm64 sub-builds. Tell @electron/universal to take it as-is instead of
   # trying to lipo two per-arch copies (which don't exist — it's one fat binary).
@@ -86,7 +99,8 @@ pkg:
   # TUNNEX_INSTALL_DIR caller-auth trust path.
   isRelocatable: false
   isVersionChecked: false
-  # No hardened runtime / notarization (that needs a real signature → S6.5b).
+  # Signed with the Developer ID Installer identity when the tag job passes mac.identity
+  # (targets/pkg.js falls back to mac.identity); notarized and stapled by that job.
 
 win:
   target:

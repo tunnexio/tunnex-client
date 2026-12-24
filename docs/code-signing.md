@@ -1,8 +1,8 @@
 # Code signing
 
-Current state: **both installers are unsigned.** Windows shows a SmartScreen warning; macOS needs the
-right-click → Open dance documented in `install.md`. This file is how each gets fixed, and what each
-actually costs.
+Current state: **Windows is unsigned** (SmartScreen warns). **macOS: signing is wired (S6.5b) and
+runs on tags**; until the first signed final release, `install.md` keeps the right-click → Open
+note. This file is how each gets fixed, and what each actually costs.
 
 ## Windows — free, via SignPath Foundation
 
@@ -36,17 +36,35 @@ signed release. That is still a large improvement on unsigned, and it costs noth
 documentation, not from a run of this pipeline. Confirm the action version and input names against
 their current docs before the first signed release, and treat that release as the test of the step.
 
-## macOS — no free path
+## macOS — Developer ID, notarized (S6.5b)
 
-Notarization requires the **Apple Developer Program at $99/year**. There is no OSS exemption. Until
-that is paid:
+Decisions and their reasons: `docs/S6.5b-mac-signing-decisions.md`. In short:
 
-- `electron-builder.yml` sets `mac.identity: null` — ad-hoc signature only, deliberately
-- the `.pkg` is not notarized, so Gatekeeper blocks first launch until the user explicitly allows it
-- `install.md` documents the click-through
+- **Where:** the job `client-macos-signed` in `ci.yml`, on `v*` tags and on the branch
+  `release/signing-dryrun` (signs and uploads an artifact, publishes nothing). It names the GitHub
+  environment `macos-signing`, whose deployment policy allows exactly those refs, so no other
+  branch, pull request or fork can read the certificates. The unsigned `client` matrix still
+  builds on every push.
+- **Secrets** (environment `macos-signing`): `CSC_LINK`, `CSC_KEY_PASSWORD`, `CSC_INSTALLER_LINK`,
+  `CSC_INSTALLER_KEY_PASSWORD`, `APPLE_TEAM_ID`, `APPLE_API_KEY_P8`, `APPLE_API_KEY_ID`,
+  `APPLE_API_ISSUER`. All absent: the release ships unsigned and says so. Some absent: the job fails.
+- **What gets signed:** the Go helper (by `stage-helper.sh`, hardened runtime, no entitlements),
+  the app (electron-builder, hardened runtime, `allow-jit` only), the pkg (Developer ID Installer).
+  electron-builder never re-signs the helper (`mac.signIgnore`).
+- **Notarization:** the `.pkg` is submitted once with `notarytool`, stapled, and must pass
+  `spctl -a -t install` as "Notarized Developer ID" before its checksum is taken.
+- **Branch builds:** `mac.identity: null` stays in `electron-builder.yml`; only the tag job passes an
+  identity. The postinstall keeps a valid signature and ad-hoc signs only an unsigned helper.
+- **Renewal:** the certificates expire 23 Jan 2028. The setup and renewal runbook is kept privately
+  by the maintainer, not in this repository.
 
-The privileged helper is ad-hoc signed separately in `stage-helper.sh` and re-signed by the `.pkg`
-postinstall; that is what lets it execute on Apple Silicon at all, and is unrelated to notarization.
+Check a release installer on any Mac:
+
+```
+pkgutil --check-signature Tunnex-macOS-universal.pkg
+spctl -a -vv -t install Tunnex-macOS-universal.pkg
+xcrun stapler validate Tunnex-macOS-universal.pkg
+```
 
 ## What signing does not fix
 
