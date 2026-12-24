@@ -1448,7 +1448,12 @@ export function ClientApp() {
               <p className="mt-2 text-sm text-ink-body" data-version>
                 Tunnex {appInfo ? `v${appInfo.version}` : "version n/a"}
               </p>
-              {appInfo && appInfo.update.kind !== "ready" && !(releaseCheck?.kind === "available" && releaseCheck.install === "in-app") && (
+              {appInfo?.inAppUpdates && releaseCheck?.kind !== "available" && (
+                <p className="mt-2 text-[11px] text-ink-secondary" data-inappupdates>
+                  Tunnex updates itself from here when a new version is available.
+                </p>
+              )}
+              {appInfo && !appInfo.inAppUpdates && appInfo.update.kind !== "ready" && !(releaseCheck?.kind === "available" && releaseCheck.install === "in-app") && (
                 <p className="mt-2 text-[11px] text-ink-secondary">
                   <span title={appInfo.update.reason}>Updates are installed manually in this build.</span>
                 </p>

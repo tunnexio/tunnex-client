@@ -47,3 +47,14 @@ test("withdrawn shared-app notice uses Local Sharing words and names the publish
   assert.equal(sharedAccessNotice({name:"Checkout"}).body,"You no longer have access to Checkout. Ask the person who shared it or your administrator if you still need it.");
   assert.doesNotMatch(JSON.stringify(sharedAccessNotice({name:"Checkout",publisher_name:"Pat"})),/App access/);
 });
+test("UPD-1: the update notice points to Settings when the app can update itself, else the download page",()=>{
+  let saved:StoredNotice[]=[];
+  const inbox=new NotificationInbox({read:()=>saved,write:entries=>{saved=entries;}},()=>null);
+  inbox.release({kind:"available",version:"0.1.16",install:"in-app"});
+  assert.match(inbox.list()[0].body,/Settings, About Tunnex, and choose Update/);
+  assert.doesNotMatch(inbox.list()[0].body,/download page/);
+  saved=[];
+  const win=new NotificationInbox({read:()=>saved,write:entries=>{saved=entries;}},()=>null);
+  win.release({kind:"available",version:"0.1.16",install:"download"});
+  assert.match(win.list()[0].body,/official download page/);
+});

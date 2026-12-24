@@ -1526,3 +1526,26 @@ describe("UPD-1 in-app update", () => {
     expect(screen.getByText(/not code-signed yet/)).toBeTruthy();
   });
 });
+
+describe("UPD-1 About text", () => {
+  it("a build that updates itself says so instead of 'installed manually'", async () => {
+    const bridge = fakeBridge({ loggedIn: true });
+    bridge.diag.appInfo = vi.fn().mockResolvedValue({ version: "0.1.15", update: { kind: "disabled", reason: "r", detail: "d" }, inAppUpdates: true }) as Bridge["diag"]["appInfo"];
+    bridge.diag.checkRelease = vi.fn().mockResolvedValue({ kind: "current", version: "0.1.15" }) as Bridge["diag"]["checkRelease"];
+    window.tunnex = bridge;
+    render(<ClientApp />);
+    await openDrawerPage("Settings");
+    expect(await screen.findByText("Tunnex updates itself from here when a new version is available.")).toBeTruthy();
+    expect(screen.queryByText("Updates are installed manually in this build.")).toBeNull();
+  });
+
+  it("a build without in-app updates keeps the manual note", async () => {
+    const bridge = fakeBridge({ loggedIn: true });
+    bridge.diag.checkRelease = vi.fn().mockResolvedValue({ kind: "current", version: "0.1.15" }) as Bridge["diag"]["checkRelease"];
+    window.tunnex = bridge;
+    render(<ClientApp />);
+    await openDrawerPage("Settings");
+    expect(await screen.findByText("Updates are installed manually in this build.")).toBeTruthy();
+    expect(screen.queryByText(/updates itself from here/)).toBeNull();
+  });
+});
