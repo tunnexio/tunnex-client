@@ -1,15 +1,17 @@
 /**
- * Manual desktop-release discovery.
+ * Desktop-release discovery.
  *
- * This is deliberately separate from electron-updater: the result may tell a user that a
- * newer build exists and offer the official download page, but it never downloads or installs
- * code. That remains unavailable until macOS signing/notarization and Windows signing exist.
+ * Separate from electron-updater (which stays off). This module only decides whether a newer
+ * version exists. Whether it can be installed from inside the app, and how the installer is
+ * verified, is decided in updateoffer.ts / updateverify.ts (UPD-1).
  */
 export const DESKTOP_RELEASE_ENDPOINT = "https://tunnex.io/api/desktop-release";
 export const DESKTOP_DOWNLOAD_PAGE = "https://tunnex.io/download";
 
 export type ReleaseCheck =
-  | { kind: "available"; version: string }
+  // install: "in-app" when the app can fetch and verify the installer itself (UPD-1), "download"
+  // when the user must use the download page; note says why, when it is "download".
+  | { kind: "available"; version: string; install?: "in-app" | "download"; note?: string }
   | { kind: "current"; version: string }
   | { kind: "unavailable"; reason: string };
 
@@ -74,6 +76,11 @@ export function releaseCheckFor(currentVersion: string, payload: unknown): Relea
   const comparison = compareVersions(payload.version, currentVersion);
   if (comparison === null) {
     return { kind: "unavailable", reason: "Tunnex received an invalid desktop release version." };
+  }
+  // UPD-1 D2: the website serves release candidates on purpose. Only a client that is itself a
+  // release candidate is offered one; a stable client treats an RC answer as "up to date".
+  if (parseVersion(payload.version)?.prerelease.length && !parseVersion(currentVersion)?.prerelease.length) {
+    return { kind: "current", version: currentVersion };
   }
   return comparison > 0
     ? { kind: "available", version: payload.version }

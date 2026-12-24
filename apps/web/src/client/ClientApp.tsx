@@ -24,6 +24,7 @@ import {
   type ManagedOrganization,
   type ManagedOrganizationEnvelope,
   type ReleaseCheck,
+  type UpdateState,
 } from "../lib/desktop";
 import { Logo, Tagline } from "../brand";
 import { Icon, type IconName } from "../components/Icon";
@@ -156,6 +157,9 @@ export function ClientApp() {
       .then(setReleaseCheck)
       .catch(() => {});
     const releasePoll = window.setInterval(()=>{void d.diag.checkRelease().then(setReleaseCheck).catch(()=>{});}, 6 * 60 * 60 * 1000);
+    // UPD-1: the in-app update state lives in main; mirror it here.
+    void d.update?.state().then(setUpdateState).catch(() => {});
+    const stopUpdate = d.update?.onChanged(setUpdateState);
     void d.tunnel
       .importedProfiles()
       .then(setImportedProfiles)
@@ -180,6 +184,7 @@ export function ClientApp() {
       stopStatus();
       stopOrganizationSelection();
       window.clearInterval(releasePoll);
+      stopUpdate?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preview]);
@@ -398,6 +403,8 @@ export function ClientApp() {
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
   const [releaseCheck, setReleaseCheck] = useState<ReleaseCheck | null>(null);
   const [checkingRelease, setCheckingRelease] = useState(false);
+  const [updateState, setUpdateState] = useState<UpdateState>({ kind: "idle" });
+  const [updateError, setUpdateError] = useState<string | null>(null);
   const [importedProfiles, setImportedProfiles] = useState<ImportedProfile[]>([]);
   const [managedOrganizationView, setManagedOrganizationView] = useState<
     ManagedOrganizationEnvelope | null
@@ -495,6 +502,35 @@ export function ClientApp() {
       setReleaseCheck(await d.diag.checkRelease());
     } finally {
       setCheckingRelease(false);
+    }
+  }
+
+  // UPD-1: download + verify the installer main already checked, then hand it to macOS.
+  async function startUpdate(): Promise<void> {
+    const d = desktop();
+    if (!d?.update) return;
+    setUpdateError(null);
+    try {
+      setUpdateState(await d.update.start());
+    } catch (error) {
+      setUpdateError(error instanceof Error ? error.message : "Tunnex could not start the update.");
+    }
+  }
+
+  async function cancelUpdate(): Promise<void> {
+    const d = desktop();
+    if (!d?.update) return;
+    setUpdateState(await d.update.cancel());
+  }
+
+  async function installUpdate(): Promise<void> {
+    const d = desktop();
+    if (!d?.update) return;
+    setUpdateError(null);
+    try {
+      await d.update.install();
+    } catch (error) {
+      setUpdateError(error instanceof Error ? error.message : "Tunnex could not open the installer.");
     }
   }
 
@@ -1412,7 +1448,7 @@ export function ClientApp() {
               <p className="mt-2 text-sm text-ink-body" data-version>
                 Tunnex {appInfo ? `v${appInfo.version}` : "version n/a"}
               </p>
-              {appInfo && appInfo.update.kind !== "ready" && (
+              {appInfo && appInfo.update.kind !== "ready" && !(releaseCheck?.kind === "available" && releaseCheck.install === "in-app") && (
                 <p className="mt-2 text-[11px] text-ink-secondary">
                   <span title={appInfo.update.reason}>Updates are installed manually in this build.</span>
                 </p>
@@ -1422,6 +1458,9 @@ export function ClientApp() {
                   Version {releaseCheck.version} is available.
                 </p>
               )}
+              {releaseCheck?.kind === "available" && releaseCheck.install === "download" && releaseCheck.note && (
+                <p className="mt-1 text-[11px] text-ink-secondary" data-updatedownloadnote>{releaseCheck.note}</p>
+              )}
               {releaseCheck?.kind === "current" && (
                 <p className="mt-2 text-[11px] text-ink-secondary" data-updatecurrent>
                   You have the latest released version.
@@ -1430,17 +1469,72 @@ export function ClientApp() {
               {releaseCheck?.kind === "unavailable" && (
                 <p className="mt-2 text-[11px] text-warn" data-updateunavailable>{releaseCheck.reason}</p>
               )}
+              {updateState.kind === "downloading" && (
+                <p className="mt-2 text-[11px] text-ink-body" data-updateprogress role="status">
+                  Downloading v{updateState.version}…{" "}
+                  {updateState.total > 0 ? `${Math.min(100, Math.floor((updateState.received / updateState.total) * 100))}%` : ""}
+                </p>
+              )}
+              {updateState.kind === "verifying" && (
+                <p className="mt-2 text-[11px] text-ink-body" data-updateverifying role="status">
+                  Checking that the installer is signed by Tunnex and notarized by Apple…
+                </p>
+              )}
+              {updateState.kind === "ready" && (
+                <p className="mt-2 text-[11px] text-ink-body" data-updateready>
+                  v{updateState.version} is downloaded and verified. You will be disconnected while Tunnex updates (about a
+                  minute). macOS asks for an administrator password, then Tunnex opens again.
+                </p>
+              )}
+              {updateState.kind === "failed" && (
+                <p className="mt-2 text-[11px] text-warn" data-updatefailed role="alert">
+                  {updateState.reason}
+                </p>
+              )}
+              {updateError && (
+                <p className="mt-2 text-[11px] text-warn" data-updateerror role="alert">{updateError}</p>
+              )}
               <div className="client-actions mt-3">
                 <button
                   type="button"
                   data-checkupdates
-                  disabled={checkingRelease}
+                  disabled={checkingRelease || updateState.kind === "downloading" || updateState.kind === "verifying"}
                   onClick={() => void checkRelease()}
                   className="client-button"
                 >
                   {checkingRelease ? "Checking…" : "Check for updates"}
                 </button>
-              {releaseCheck?.kind === "available" && (
+              {releaseCheck?.kind === "available" && releaseCheck.install === "in-app" && (updateState.kind === "idle" || updateState.kind === "failed") && (
+                <button
+                  type="button"
+                  data-startupdate
+                  onClick={() => void startUpdate()}
+                  className="client-button"
+                >
+                  {updateState.kind === "failed" ? "Try again" : `Update to v${releaseCheck.version}`}
+                </button>
+              )}
+              {updateState.kind === "ready" && (
+                <button
+                  type="button"
+                  data-installupdate
+                  onClick={() => void installUpdate()}
+                  className="client-button"
+                >
+                  Install and restart
+                </button>
+              )}
+              {(updateState.kind === "downloading" || updateState.kind === "verifying" || updateState.kind === "ready") && (
+                <button
+                  type="button"
+                  data-cancelupdate
+                  onClick={() => void cancelUpdate()}
+                  className="client-button"
+                >
+                  Cancel
+                </button>
+              )}
+              {releaseCheck?.kind === "available" && (releaseCheck.install !== "in-app" || updateState.kind === "failed") && (
                 <button
                   type="button"
                   data-downloadupdate
