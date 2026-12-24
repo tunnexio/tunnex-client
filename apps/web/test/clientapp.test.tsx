@@ -1451,3 +1451,72 @@ describe("the window IS the card, one surface, not a card inside a frame", () =>
     expect(root.querySelector(".max-w-\\[440px\\]")).toBeNull();
   });
 });
+
+// ── UPD-1: in-app update card (Settings → About) ────────────────────────────────────────────────
+describe("UPD-1 in-app update", () => {
+  function withUpdate(check: unknown) {
+    const bridge = fakeBridge({ loggedIn: true });
+    bridge.diag.checkRelease = vi.fn().mockResolvedValue(check) as Bridge["diag"]["checkRelease"];
+    let listener: (s: unknown) => void = () => {};
+    const update = {
+      state: vi.fn().mockResolvedValue({ kind: "idle" }),
+      start: vi.fn().mockResolvedValue({ kind: "downloading", version: "0.1.15", received: 0, total: 100 }),
+      cancel: vi.fn().mockResolvedValue({ kind: "idle" }),
+      install: vi.fn().mockResolvedValue(undefined),
+      onChanged: vi.fn((cb: (s: unknown) => void) => { listener = cb; return () => {}; }),
+    };
+    (bridge as unknown as { update: typeof update }).update = update;
+    window.tunnex = bridge;
+    return { bridge, update, push: (s: unknown) => act(() => listener(s)) };
+  }
+
+  it("offers Update to vX on a verifiable release and walks download → verify → install", async () => {
+    const { update, push } = withUpdate({ kind: "available", version: "0.1.15", install: "in-app" });
+    render(<ClientApp />);
+    await openDrawerPage("Settings");
+    const start = await screen.findByRole("button", { name: "Update to v0.1.15" });
+    expect(screen.queryByText("Updates are installed manually in this build.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Download v0.1.15" })).toBeNull();
+    fireEvent.click(start);
+    await waitFor(() => expect(update.start).toHaveBeenCalledTimes(1));
+    push({ kind: "downloading", version: "0.1.15", received: 45, total: 100 });
+    expect((await screen.findByRole("status")).textContent).toMatch(/Downloading v0\.1\.15… 45%/);
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+    push({ kind: "verifying", version: "0.1.15" });
+    expect((await screen.findByRole("status")).textContent).toMatch(/signed by Tunnex and notarized by Apple/);
+    push({ kind: "ready", version: "0.1.15" });
+    expect(await screen.findByText(/You will be disconnected while Tunnex updates/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Install and restart" }));
+    await waitFor(() => expect(update.install).toHaveBeenCalledTimes(1));
+  });
+
+  it("a failed verification shows the reason, Try again, and the download page", async () => {
+    const { push } = withUpdate({ kind: "available", version: "0.1.15", install: "in-app" });
+    render(<ClientApp />);
+    await openDrawerPage("Settings");
+    await screen.findByRole("button", { name: "Update to v0.1.15" });
+    push({ kind: "failed", version: "0.1.15", reason: "The installer is not signed by Tunnex." });
+    expect((await screen.findByRole("alert")).textContent).toBe("The installer is not signed by Tunnex.");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Download v0.1.15" })).toBeTruthy();
+  });
+
+  it("Cancel during download asks main to cancel", async () => {
+    const { update, push } = withUpdate({ kind: "available", version: "0.1.15", install: "in-app" });
+    render(<ClientApp />);
+    await openDrawerPage("Settings");
+    await screen.findByRole("button", { name: "Update to v0.1.15" });
+    push({ kind: "downloading", version: "0.1.15", received: 1, total: 100 });
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(update.cancel).toHaveBeenCalledTimes(1));
+  });
+
+  it("download-only releases (Windows, unverifiable) keep the download button and say why", async () => {
+    withUpdate({ kind: "available", version: "0.1.15", install: "download", note: "Windows installers are not code-signed yet, so Tunnex cannot verify an update by itself. Use the download page." });
+    render(<ClientApp />);
+    await openDrawerPage("Settings");
+    expect(await screen.findByRole("button", { name: "Download v0.1.15" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Update to v0.1.15" })).toBeNull();
+    expect(screen.getByText(/not code-signed yet/)).toBeTruthy();
+  });
+});

@@ -49,6 +49,19 @@ const api = {
     checkRelease: (): Promise<ReleaseCheck> => ipcRenderer.invoke("diag:checkRelease"),
     openReleaseDownload: (): Promise<void> => ipcRenderer.invoke("diag:openReleaseDownload"),
   },
+  // UPD-1 in-app update. Verb-specific: the renderer can only act on the offer main already
+  // checked; it never names a URL or a file.
+  update: {
+    state: (): Promise<UpdateState> => ipcRenderer.invoke("update:state"),
+    start: (): Promise<UpdateState> => ipcRenderer.invoke("update:start"),
+    cancel: (): Promise<UpdateState> => ipcRenderer.invoke("update:cancel"),
+    install: (): Promise<void> => ipcRenderer.invoke("update:install"),
+    onChanged: (cb: (s: UpdateState) => void): (() => void) => {
+      const listener = (_e: unknown, s: UpdateState) => cb(s);
+      ipcRenderer.on("update:changed", listener);
+      return () => ipcRenderer.removeListener("update:changed", listener);
+    },
+  },
   config: {
     getServerUrl: (): Promise<string> => ipcRenderer.invoke("config:getServerUrl"),
     setServerUrl: (url: string): Promise<{ url: string; reloginRequired: boolean }> => ipcRenderer.invoke("config:setServerUrl", url),
@@ -142,9 +155,16 @@ export interface AppInfo {
 }
 
 export type ReleaseCheck =
-  | { kind: "available"; version: string }
+  | { kind: "available"; version: string; install?: "in-app" | "download"; note?: string }
   | { kind: "current"; version: string }
   | { kind: "unavailable"; reason: string };
+
+export type UpdateState =
+  | { kind: "idle" }
+  | { kind: "downloading"; version: string; received: number; total: number }
+  | { kind: "verifying"; version: string }
+  | { kind: "ready"; version: string }
+  | { kind: "failed"; version: string; reason: string };
 
 export interface TunnelStatus {
   state: "down" | "up" | "failed" | "revoked" | "pending_approval" | "migrate_failed" | "posture_warning" | "posture_blocked";

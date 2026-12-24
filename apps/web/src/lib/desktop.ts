@@ -22,9 +22,17 @@ export interface AppInfo {
 }
 
 export type ReleaseCheck =
-  | { kind: "available"; version: string }
+  | { kind: "available"; version: string; install?: "in-app" | "download"; note?: string }
   | { kind: "current"; version: string }
   | { kind: "unavailable"; reason: string };
+
+/** UPD-1: mirrors main's updater-flow state. */
+export type UpdateState =
+  | { kind: "idle" }
+  | { kind: "downloading"; version: string; received: number; total: number }
+  | { kind: "verifying"; version: string }
+  | { kind: "ready"; version: string }
+  | { kind: "failed"; version: string; reason: string };
 
 /** An imported `.conf` profile, as main reports it, never key material. */
 export interface ImportedProfile {
@@ -79,6 +87,14 @@ export interface TunnexBridge {
     appInfo(): Promise<AppInfo>;
     checkRelease(): Promise<ReleaseCheck>;
     openReleaseDownload(): Promise<void>;
+  };
+  /** UPD-1 in-app update. Optional: older desktop builds do not expose it. */
+  update?: {
+    state(): Promise<UpdateState>;
+    start(): Promise<UpdateState>;
+    cancel(): Promise<UpdateState>;
+    install(): Promise<void>;
+    onChanged(cb: (s: UpdateState) => void): () => void;
   };
   config: {
     getServerUrl(): Promise<string>;

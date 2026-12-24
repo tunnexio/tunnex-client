@@ -229,3 +229,19 @@ test("D5: install without a verified download is refused", async () => {
   await assert.rejects(h.u.install(), /not ready/i);
   assert.deepEqual(h.log, []);
 });
+
+// ── D6: the pkg postinstall reopens the app only after an in-app update ─────────────────────────
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { relaunchMarkerPathFor } from "../src/main/updatemarker";
+
+test("D6: the app and the postinstall agree on the relaunch marker, and the postinstall guards it", () => {
+  const script = fs.readFileSync(path.join(__dirname, "..", "build", "pkg-scripts", "postinstall"), "utf8").replace(/\r\n/g, "\n");
+  assert.equal(relaunchMarkerPathFor("/Users/a"), "/Users/a/Library/Application Support/Tunnex/relaunch-after-update");
+  assert.ok(script.includes('MARKER="$USER_HOME/Library/Application Support/Tunnex/relaunch-after-update"'));
+  for (const guard of ['[ -f "$MARKER" ]', '[ ! -L "$MARKER" ]', 'stat -f%Su "$MARKER"', '-mmin -60', 'rm -f "$MARKER"']) {
+    assert.ok(script.includes(guard), guard);
+  }
+  assert.ok(script.includes('/usr/bin/open -a "$APP"'), "opens only our installed app");
+  assert.ok(script.indexOf("relaunch-after-update") > script.indexOf('launchctl bootstrap system "$PLIST"'), "reopen only after the helper is back");
+});

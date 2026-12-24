@@ -14,7 +14,10 @@ import { initUpdater } from "./updater";
 import { setupPageDataUrl } from "./setup";
 import { initLogging, logFilePath, readLogTail } from "./logging";
 import { updateStatus } from "./updateview";
-import { DESKTOP_DOWNLOAD_PAGE, DESKTOP_RELEASE_ENDPOINT, releaseCheckFor } from "./releaseview";
+import { DESKTOP_DOWNLOAD_PAGE } from "./releaseview";
+import { offerFor, releaseEndpoint, type UpdateOffer } from "./updateoffer";
+import { Updater } from "./updater-flow";
+import { realUpdaterDeps, removeStaleUpdateDownloads } from "./updater-deps";
 import { windowChrome } from "./windowchrome";
 import { AUTOUPDATE_ENABLED } from "./flags";
 import { CLIENT_ENTRY } from "./entry";
@@ -254,17 +257,40 @@ function initializePrimary(): void {
   }));
   // Manual update discovery stays main-process owned. The renderer has no ability to choose an
   // endpoint or a destination URL: a compromised client page cannot turn this into an open redirect.
+  // UPD-1: the release check also yields an OFFER when this platform can fetch and verify the
+  // installer itself. Main keeps the offer; the renderer can only ask to act on it, never pass a URL.
+  let latestOffer: UpdateOffer | null = null;
+  const updater = new Updater(realUpdaterDeps(), (state) => {
+    try {
+      mainWindow?.webContents.send("update:changed", state);
+    } catch {
+      /* window torn down mid-send; the next update:state read catches up */
+    }
+  });
+  void removeStaleUpdateDownloads();
   ipcMain.handle("diag:checkRelease", async () => {
     try {
-      const response = await fetch(DESKTOP_RELEASE_ENDPOINT, { headers: { Accept: "application/json" } });
+      const response = await fetch(releaseEndpoint(app.isPackaged, process.env), { headers: { Accept: "application/json" } });
       if (!response.ok) return { kind: "unavailable", reason: "Tunnex could not reach the desktop release service." };
-      const result = releaseCheckFor(desktopVersion, await response.json());
-      notices.release(result);
-      return result;
+      const { check, offer } = offerFor(desktopVersion, await response.json(), process.platform, process.arch);
+      latestOffer = offer;
+      notices.release(check);
+      return check;
     } catch {
       return { kind: "unavailable", reason: "Tunnex could not reach the desktop release service." };
     }
   });
+  ipcMain.handle("update:state", () => updater.current());
+  ipcMain.handle("update:start", async () => {
+    if (!latestOffer) throw new Error("No verified update is available for this device.");
+    await updater.start(latestOffer);
+    return updater.current();
+  });
+  ipcMain.handle("update:cancel", async () => {
+    await updater.cancel();
+    return updater.current();
+  });
+  ipcMain.handle("update:install", () => updater.install());
   ipcMain.handle("diag:openReleaseDownload", () => shell.openExternal(DESKTOP_DOWNLOAD_PAGE));
   // Export writes a COPY the user chooses the location of. The save dialog is a main-process API on
   // purpose: the renderer never learns a filesystem path it did not already have.

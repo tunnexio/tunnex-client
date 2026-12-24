@@ -73,4 +73,20 @@ PL
 chown root:wheel "$PLIST"
 chmod 644 "$PLIST"
 launchctl bootstrap system "$PLIST"
+
+# UPD-1 D6: after an IN-APP update the app asked to be reopened. It wrote a marker in the
+# logged-in user's own folder before quitting. A website install has no marker and behaves as
+# before. The marker can only open our installed app for the user who owns it.
+CONSOLE_USER="$(stat -f%Su /dev/console 2>/dev/null || true)"
+if [ -n "$CONSOLE_USER" ] && [ "$CONSOLE_USER" != "root" ] && [ "$CONSOLE_USER" != "loginwindow" ]; then
+  USER_HOME="$(dscl . -read "/Users/$CONSOLE_USER" NFSHomeDirectory 2>/dev/null | awk '{print $2}')"
+  MARKER="$USER_HOME/Library/Application Support/Tunnex/relaunch-after-update"
+  if [ -n "$USER_HOME" ] && [ -f "$MARKER" ] && [ ! -L "$MARKER" ] \
+    && [ "$(stat -f%Su "$MARKER" 2>/dev/null)" = "$CONSOLE_USER" ] \
+    && [ -n "$(find "$MARKER" -mmin -60 2>/dev/null)" ]; then
+    rm -f "$MARKER"
+    CONSOLE_UID="$(id -u "$CONSOLE_USER")"
+    launchctl asuser "$CONSOLE_UID" sudo -u "$CONSOLE_USER" /usr/bin/open -a "$APP" || true
+  fi
+fi
 exit 0
