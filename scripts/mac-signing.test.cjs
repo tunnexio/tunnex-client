@@ -7,7 +7,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
-const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
+// Windows runners check files out with CRLF; every check below is written against LF.
+const read = rel => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
 
 // Text of one top-level job in ci.yml: from "  <name>:" to the next two-space key or comment
 // (the comment block above the next job belongs to that job, not this one).
