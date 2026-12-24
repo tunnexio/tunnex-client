@@ -8,7 +8,8 @@ name: ci
 
 on:
   push:
-    branches: [main]
+    # release/signing-dryrun: S6.5b D11 — runs the signed macOS job WITHOUT publishing a release.
+    branches: [main, release/signing-dryrun]
     # Tags build and publish only when they match the committed application version.
     tags: ["v*"]
   pull_request:
@@ -208,10 +209,13 @@ jobs:
   client-macos-signed:
     name: client (macOS, Developer ID signed)
     needs: release-preflight
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Tags publish; the dry-run branch only builds the signed pkg as an artifact (D11). The
+    # environment's deployment policy allows exactly these two refs.
+    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/release/signing-dryrun'
     environment: macos-signing
     runs-on: macos-latest
-    timeout-minutes: 60
+    # Apple's first notarizations for a new team can be slow; the build itself takes ~15 minutes.
+    timeout-minutes: 120
     env:
       DESKTOP_VERSION: ${{ needs.release-preflight.outputs.version }}
     outputs:
@@ -342,7 +346,8 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           set -euo pipefail
-          APP="$(find apps/client/release -maxdepth 2 -name Tunnex.app -type d | head -1)"
+          APP=apps/client/release/mac-universal/Tunnex.app
+          [ -d "$APP" ] || { echo "::error::$APP missing; output layout changed"; ls apps/client/release; exit 1; }
           HELPER="$APP/Contents/Resources/helper/tunnex-helper"
           codesign --verify --deep --strict --verbose=2 "$APP"
           for f in "$APP" "$HELPER"; do
@@ -374,10 +379,15 @@ jobs:
           P8="$RUNNER_TEMP/AuthKey.p8"
           printf '%s\n' "$APPLE_API_KEY_P8" > "$P8"
           AUTH=(--key "$P8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER")
-          RESULT="$(xcrun notarytool submit "$PKG" "${AUTH[@]}" --wait --timeout 45m --output-format json)"
+          # Submit, print the id, then wait: a timed-out run can be checked later with
+          # `notarytool info <id>` instead of submitting again.
+          SUBMIT="$(xcrun notarytool submit "$PKG" "${AUTH[@]}" --output-format json)"
+          ID="$(printf '%s' "$SUBMIT" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("id",""))')"
+          echo "notarization submission id: $ID"
+          [ -n "$ID" ] || { echo "::error::notarytool returned no submission id: $SUBMIT"; exit 1; }
+          RESULT="$(xcrun notarytool wait "$ID" "${AUTH[@]}" --timeout 90m --output-format json || true)"
           echo "$RESULT"
-          STATUS="$(printf '%s' "$RESULT" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status",""))')"
-          ID="$(printf '%s' "$RESULT" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("id",""))')"
+          STATUS="$(printf '%s' "$RESULT" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status",""))' 2>/dev/null || true)"
           if [ "$STATUS" != "Accepted" ]; then
             echo "::error::notarization returned '$STATUS'"
             if [ -n "$ID" ]; then xcrun notarytool log "$ID" "${AUTH[@]}" || true; fi

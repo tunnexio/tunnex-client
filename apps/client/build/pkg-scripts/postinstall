@@ -40,9 +40,10 @@ rm -f "$DEST"
 cp "$HELPER_SRC" "$DEST"
 chown root:wheel "$DEST"
 chmod 755 "$DEST"
-# Only an unsigned development build can arrive without a valid signature; ad-hoc sign that one
-# so it can execute. A signed release passes this check and is left untouched.
-if ! codesign --verify --strict "$DEST" 2>/dev/null; then
+# Unsigned builds (branch builds, or a release made without signing secrets) keep the S6.5a
+# behaviour exactly: re-apply an ad-hoc signature on the installed copy. Only a helper that
+# carries a Developer ID signature is left untouched; re-signing it would destroy that signature.
+if ! codesign -dvv "$DEST" 2>&1 | grep -q '^Authority=Developer ID Application: '; then
   codesign --force --sign - "$DEST" || true
 fi
 

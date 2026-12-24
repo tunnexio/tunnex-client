@@ -76,14 +76,17 @@ test('D9: postinstall stops the daemon and replaces the file before copying, nev
   assert.ok(!/^codesign --force --sign - "\$DEST"/m.test(sh), 'unconditional ad-hoc re-sign is back');
   const [bootout, rm, cp] = indexes(sh, ['launchctl bootout system "$PLIST"', 'rm -f "$DEST"', 'cp "$HELPER_SRC" "$DEST"']);
   assert.ok(bootout < rm && rm < cp, 'order must be bootout, rm, cp');
-  assert.match(sh, /if ! codesign --verify --strict "\$DEST"[^\n]*; then\n\s+codesign --force --sign - "\$DEST"/);
+  // Unsigned builds still get the S6.5a ad-hoc re-sign; only a Developer ID helper is kept as is.
+  assert.match(sh, /if ! codesign -dvv "\$DEST" 2>&1 \| grep -q '\^Authority=Developer ID Application: '; then\n\s+codesign --force --sign - "\$DEST"/);
   assert.ok(sh.lastIndexOf('launchctl bootstrap system "$PLIST"') > cp);
 });
 
-test('D1/D2: signing runs only in a tag-only job that names the environment; the matrix never does', () => {
+test('D1/D2/D11: signing runs only in the tag/dry-run job that names the environment; the matrix never does', () => {
   const yml = read('.github/workflows/ci.yml');
   const signed = job(yml, 'client-macos-signed');
-  assert.match(signed, /^\s{4}if: startsWith\(github\.ref, 'refs\/tags\/v'\)\s*$/m);
+  assert.match(signed, /^\s{4}if: startsWith\(github\.ref, 'refs\/tags\/v'\) \|\| github\.ref == 'refs\/heads\/release\/signing-dryrun'\s*$/m);
+  // the dry-run branch never reaches the release job
+  assert.match(job(yml, 'release'), /^\s{4}if: startsWith\(github\.ref, 'refs\/tags\/v'\)\s*$/m);
   assert.match(signed, /^\s{4}environment: macos-signing\s*$/m);
   assert.match(signed, /^\s{4}runs-on: macos-latest\s*$/m);
   assert.ok(!job(yml, 'client').includes('macos-signing'), 'the build matrix must not name the environment');

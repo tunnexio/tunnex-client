@@ -40,9 +40,11 @@ their current docs before the first signed release, and treat that release as th
 
 Decisions and their reasons: `docs/S6.5b-mac-signing-decisions.md`. In short:
 
-- **Where:** the tag-only job `client-macos-signed` in `ci.yml`. It names the GitHub environment
-  `macos-signing`, whose deployment policy allows tags `v*` only, so no branch, pull request or
-  fork can read the certificates. The unsigned `client` matrix still builds on every push.
+- **Where:** the job `client-macos-signed` in `ci.yml`, on `v*` tags and on the branch
+  `release/signing-dryrun` (signs and uploads an artifact, publishes nothing). It names the GitHub
+  environment `macos-signing`, whose deployment policy allows exactly those refs, so no other
+  branch, pull request or fork can read the certificates. The unsigned `client` matrix still
+  builds on every push.
 - **Secrets** (environment `macos-signing`): `CSC_LINK`, `CSC_KEY_PASSWORD`, `CSC_INSTALLER_LINK`,
   `CSC_INSTALLER_KEY_PASSWORD`, `APPLE_TEAM_ID`, `APPLE_API_KEY_P8`, `APPLE_API_KEY_ID`,
   `APPLE_API_ISSUER`. All absent: the release ships unsigned and says so. Some absent: the job fails.
