@@ -2,6 +2,7 @@ import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import {
   act,
   cleanup,
+  configure,
   fireEvent,
   render,
   screen,
@@ -9,6 +10,11 @@ import {
   within,
 } from "@testing-library/react";
 import { ClientApp } from "../src/client/ClientApp";
+
+// CI macOS runners are slow on the first render of this file (the first test took 1.28 s, the
+// library's default wait is 1 s). A longer ceiling only matters when something is slow; passing
+// tests still finish as soon as the element appears.
+configure({ asyncUtilTimeout: 5000 });
 
 // ⛔ THE CLIENT SURFACE HAD NO TEST AT ALL, AND THAT IS HOW THE CONNECT BUTTON GOT INTO A STATE
 // WHERE IT COULD ONLY THROW.
