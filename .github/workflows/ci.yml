@@ -309,7 +309,12 @@ jobs:
             echo "::error::Apple Developer ID G2 intermediate fingerprint mismatch: $FP"
             exit 1
           fi
-          security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$KC"
+          # Some runner images already carry this intermediate; "already exists" is fine, the
+          # identity check below is what decides. Any other import error still fails.
+          if ! CA_OUT="$(security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$KC" 2>&1)"; then
+            echo "$CA_OUT"
+            echo "$CA_OUT" | grep -q "already exists" || exit 1
+          fi
 
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KC_PASS" "$KC" > /dev/null
           # shellcheck disable=SC2046
