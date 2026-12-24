@@ -254,6 +254,8 @@ function initializePrimary(): void {
     // `build.publish` is null in package.json, there is no release channel to query, so the
     // feed is reported as absent rather than assumed present.
     update: updateStatus(AUTOUPDATE_ENABLED, false),
+    // UPD-1: a packaged macOS build installs verified updates itself (Settings, About).
+    inAppUpdates: app.isPackaged && process.platform === "darwin",
   }));
   // Manual update discovery stays main-process owned. The renderer has no ability to choose an
   // endpoint or a destination URL: a compromised client page cannot turn this into an open redirect.

@@ -152,6 +152,8 @@ export interface AppInfo {
     | { kind: "disabled"; reason: string; detail: string }
     | { kind: "no_feed"; reason: string; detail: string }
     | { kind: "ready" };
+  /** UPD-1: true when this build updates itself from Settings, About (packaged macOS). */
+  inAppUpdates?: boolean;
 }
 
 export type ReleaseCheck =
