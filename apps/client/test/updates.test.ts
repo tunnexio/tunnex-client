@@ -167,7 +167,7 @@ test("D7/D8: download, verify, ready, then install opens the installer and quits
   assert.deepEqual(h.states.map(s => s.kind), ["downloading", "downloading", "downloading", "verifying", "ready"]);
   assert.deepEqual(h.states[2], { kind: "downloading", version: "0.1.15", received: 1000, total: 1000 });
   await h.u.install();
-  assert.deepEqual(h.log, ["mkdtemp", "marker", "open /tmp/upd-1/Tunnex-macOS-universal.pkg", "quit"]);
+  assert.deepEqual(h.log, ["mkdtemp", "marker", `open ${path.join("/tmp/upd-1", "Tunnex-macOS-universal.pkg")}`, "quit"]);
 });
 
 test("D3: a checksum mismatch fails, deletes the download and never opens anything", async () => {

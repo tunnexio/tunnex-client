@@ -2,6 +2,7 @@
 // app writes and the path the postinstall reads are checked against each other in a test.
 import * as path from "node:path";
 
+// A macOS path (the pkg postinstall reads it), so POSIX separators on every build host.
 export function relaunchMarkerPathFor(home: string): string {
-  return path.join(home, "Library", "Application Support", "Tunnex", "relaunch-after-update");
+  return path.posix.join(home, "Library", "Application Support", "Tunnex", "relaunch-after-update");
 }
