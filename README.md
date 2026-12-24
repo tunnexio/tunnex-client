@@ -73,8 +73,9 @@ runtime to create the tun adapter. `stage-helper.sh` warns and continues. See
 
 ## Relationship to the tunnex monorepo
 
-Unsigned builds only — no Developer ID, no notarization, no auto-update feed. `electron-updater`
-is a dependency but no publish feed is configured.
+macOS releases (v0.1.15+) are Developer ID signed and notarized in CI (`docs/code-signing.md`);
+Windows releases are not signed yet. `electron-updater` is a dependency but no publish feed is
+configured; in-app macOS updates use our own verified installer hand-off (UPD-1).
 
 The renderer sources here are a **copy** of `apps/web`, which also lives in the monorepo and
 serves the SaaS dashboard. Both trees can drift. Two specific couplings to watch:
