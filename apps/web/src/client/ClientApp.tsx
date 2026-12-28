@@ -164,9 +164,11 @@ export function ClientApp() {
       .importedProfiles()
       .then(setImportedProfiles)
       .catch(() => {});
-    void loadManagedOrganizations();
     void (async () => {
       const ok = await refreshAuth();
+      // LOG-NOISE-1: organizations need a signed-in session; asking before sign-in only
+      // produced "managed credential is missing" in the log. Sign-in loads them itself.
+      if (ok) void loadManagedOrganizations();
       if (ok) applyTunnelStatus(await d.tunnel.status());
     })().catch(error => showProblem(error));
     const stopStatus = d.tunnel.onStatusChanged(applyTunnelStatus);

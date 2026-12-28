@@ -1549,3 +1549,21 @@ describe("UPD-1 About text", () => {
     expect(screen.queryByText(/updates itself from here/)).toBeNull();
   });
 });
+
+describe("LOG-NOISE-1", () => {
+  it("does not ask for organizations before sign-in", async () => {
+    const bridge = fakeBridge({ loggedIn: false });
+    window.tunnex = bridge;
+    render(<ClientApp />);
+    await screen.findByRole("button", { name: "Open navigation" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(bridge.tunnel.managedOrganizations).not.toHaveBeenCalled();
+  });
+
+  it("asks for organizations once signed in", async () => {
+    const bridge = fakeBridge({ loggedIn: true });
+    window.tunnex = bridge;
+    render(<ClientApp />);
+    await waitFor(() => expect(bridge.tunnel.managedOrganizations).toHaveBeenCalled());
+  });
+});

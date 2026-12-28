@@ -29,6 +29,9 @@ export function BeamReviewNotifications({includeReviews = true}: {includeReviews
     try {
       const next = await bridge.notifications();
       if (!mounted.current || current !== revision.current) return;
+      // LOG-NOISE-1: main answers null when the read could not run (offline, signed out,
+      // session changed). Same as a failed read: show nothing from a possibly stale session.
+      if (!next) { setView(null); return; }
       setView(next);
       setClockOffset(Date.parse(next.server_time) - Date.now());
     } catch {

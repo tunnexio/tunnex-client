@@ -16,7 +16,7 @@ const api = {
   beam: {
     view: (input?:BeamInventory):Promise<BeamView> => ipcRenderer.invoke("beam:view",input),
     shared: (input?:BeamInventory):Promise<BeamSharedView> => ipcRenderer.invoke("beam:shared",input),
-    notifications: ():Promise<BeamSharedView> => ipcRenderer.invoke("beam:notifications"),
+    notifications: ():Promise<BeamSharedView | null> => ipcRenderer.invoke("beam:notifications"),
     openSharedLink: (id:string):Promise<void> => ipcRenderer.invoke("beam:openSharedLink",id),
     checkLocal: (target:BeamTarget):Promise<{ready:boolean}> => ipcRenderer.invoke("beam:checkLocal",target),
     create: (input:BeamCreate):Promise<BeamShare> => ipcRenderer.invoke("beam:create",input),

@@ -69,7 +69,7 @@ export interface TunnexBridge {
   };
   beam?: {
     shared?(input?:BeamInventory):Promise<BeamSharedView>; openSharedLink?(id:string):Promise<void>;
-    notifications?():Promise<BeamSharedView>;
+    notifications?():Promise<BeamSharedView | null>;
     previewGrants(input:BeamGrantsPreview):Promise<BeamGrantsImpact>;
     view(input?:BeamInventory):Promise<BeamView>; checkLocal(target:BeamTarget):Promise<{ready:boolean}>; create(input:BeamCreate):Promise<BeamShare>; action(input:BeamAction):Promise<BeamShare>; retry(id:string):Promise<void>; idempotencyKey():Promise<string>; copyLink(id:string):Promise<void>; openLink(id:string):Promise<void>; onChanged(cb:()=>void):()=>void; onShow?(cb:()=>void):()=>void;
   };

@@ -11,7 +11,7 @@ export function initUpdater(): void {
   autoUpdater.logger = log;
   autoUpdater.autoDownload = false;
   if (!AUTOUPDATE_ENABLED) {
-    log.info("auto-update scaffolded but INERT (enabled at S6.5 once signing lands)");
+    log.info("electron-updater feed off; macOS updates use the verified in-app installer (Settings, About)");
     return;
   }
   // S6.5: set the real feed and enable. Intentionally unreachable until then.
