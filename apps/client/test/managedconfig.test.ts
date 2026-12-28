@@ -123,7 +123,8 @@ test("D6: ServerURL is used once, only when the user has no server", () => {
 });
 
 test("D4/D5/D6: main wires the policy in (startup default, every check, start/install refuse, SIGTERM)", () => {
-  const src = fs.readFileSync(path.join(__dirname, "..", "src", "main", "index.ts"), "utf8");
+  // Windows runners check files out with CRLF; the checks below are written against LF.
+  const src = fs.readFileSync(path.join(__dirname, "..", "src", "main", "index.ts"), "utf8").replace(/\r\n/g, "\n");
   assert.ok(src.includes("firstRunServerUrl("), "first-run default applied");
   assert.ok(src.indexOf("firstRunServerUrl(") < src.indexOf("createWindow(config);\n  if (focusPending)"), "before the window opens");
   assert.ok(src.includes("applyUpdatePolicy("), "policy applied to every release check");

@@ -197,6 +197,9 @@ more needs to be claimed.
 
 ## Not proven until walked
 
+**Founder decision 2026-12-28: merge without the walk.** The items below stay unproven until the first
+real MDM deployment or a later walk; treat the first fleet rollout as that test.
+
 1. A real MDM-style silent install on a Mac with Tunnex open:
    `sudo installer -pkg Tunnex-macOS-universal.pkg -target /` from a build of this branch. Expect:
    Tunnex quits (tunnel down, internet works), install finishes, Tunnex opens once. Also the same
