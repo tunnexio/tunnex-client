@@ -1,6 +1,6 @@
 {
   "name": "tunnex-desktop",
-  "version": "0.1.16",
+  "version": "0.1.17",
   "private": true,
   "description": "Tunnex desktop client , Electron shell, renderer and privilege helper",
   "scripts": {
