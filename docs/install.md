@@ -16,6 +16,8 @@ hash published on the release page:
 
 Compare the output to the matching line in `SHA256SUMS`. If it doesn't match, don't run it.
 
+> Deploying to managed devices with Intune, Kandji, Jamf or another MDM? See [mdm.md](mdm.md).
+
 ---
 
 ## 2. macOS — install the `.pkg`

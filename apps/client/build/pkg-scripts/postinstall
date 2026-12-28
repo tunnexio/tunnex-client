@@ -74,21 +74,38 @@ chown root:wheel "$PLIST"
 chmod 644 "$PLIST"
 launchctl bootstrap system "$PLIST"
 
-# UPD-1 D6: after an IN-APP update the app asked to be reopened. It wrote a marker in the
-# logged-in user's own folder before quitting. A website install has no marker and behaves as
-# before. The marker can only open our installed app for the user who owns it.
+# --- reopen after install (UPD-1 D6, MDM-1 D3) ---
+# Reopen the app for the user on screen, AT MOST ONCE, when either:
+#  - UPD-1 D6: an IN-APP update asked for it. The app wrote a marker in the logged-in user's own
+#    folder before quitting; it can only open our installed app for the user who owns it.
+#  - MDM-1 D2: the preinstall quit a Tunnex that was open for this user (an MDM or a double-clicked
+#    pkg installing while the app ran). Its marker is root-only and holds that user's uid.
+# A fresh install has neither marker and opens nothing. This section runs under `set -e`: every
+# command that may fail sits in an `if` condition or ends in `|| true`. pkgbuild runs this script
+# twice; the first run removes both markers, so the second opens nothing.
+REOPEN_MARKER=/private/var/run/io.tunnex.desktop.reopen-after-install
+REOPEN=0
 CONSOLE_USER="$(stat -f%Su /dev/console 2>/dev/null || true)"
+CONSOLE_UID=""
 if [ -n "$CONSOLE_USER" ] && [ "$CONSOLE_USER" != "root" ] && [ "$CONSOLE_USER" != "loginwindow" ]; then
+  CONSOLE_UID="$(id -u "$CONSOLE_USER" 2>/dev/null || true)"
   USER_HOME="$(dscl . -read "/Users/$CONSOLE_USER" NFSHomeDirectory 2>/dev/null | awk '{print $2}')"
   MARKER="$USER_HOME/Library/Application Support/Tunnex/relaunch-after-update"
   if [ -n "$USER_HOME" ] && [ -f "$MARKER" ] && [ ! -L "$MARKER" ] \
     && [ "$(stat -f%Su "$MARKER" 2>/dev/null)" = "$CONSOLE_USER" ] \
     && [ -n "$(find "$MARKER" -mmin -60 2>/dev/null)" ]; then
     rm -f "$MARKER"
-    CONSOLE_UID="$(id -u "$CONSOLE_USER" 2>/dev/null || true)"
-    if [ -n "$CONSOLE_UID" ]; then
-      launchctl asuser "$CONSOLE_UID" sudo -u "$CONSOLE_USER" /usr/bin/open -a "$APP" || true
-    fi
+    REOPEN=1
   fi
+  if [ -n "$CONSOLE_UID" ] && [ -f "$REOPEN_MARKER" ] && [ ! -L "$REOPEN_MARKER" ] \
+    && [ "$(stat -f%Su "$REOPEN_MARKER" 2>/dev/null)" = "root" ] \
+    && [ -n "$(find "$REOPEN_MARKER" -mmin -60 2>/dev/null)" ] \
+    && [ "$(head -n 1 "$REOPEN_MARKER" 2>/dev/null)" = "$CONSOLE_UID" ]; then
+    REOPEN=1
+  fi
+fi
+rm -f "$REOPEN_MARKER" 2>/dev/null || true
+if [ "$REOPEN" = 1 ] && [ -n "$CONSOLE_UID" ]; then
+  launchctl asuser "$CONSOLE_UID" sudo -u "$CONSOLE_USER" /usr/bin/open -a "$APP" || true
 fi
 exit 0

@@ -1550,6 +1550,38 @@ describe("UPD-1 About text", () => {
   });
 });
 
+describe("MDM-1 updates managed by the organization", () => {
+  const managedInfo = { version: "0.1.16", update: { kind: "disabled", reason: "r", detail: "d" }, inAppUpdates: false, updatesManaged: true };
+
+  it("an available version is reported, with no Update and no Download button", async () => {
+    const bridge = fakeBridge({ loggedIn: true });
+    bridge.diag.appInfo = vi.fn().mockResolvedValue(managedInfo) as Bridge["diag"]["appInfo"];
+    bridge.diag.checkRelease = vi.fn().mockResolvedValue({ kind: "available", version: "0.1.20", install: "managed", note: "Updates are managed by your organization." }) as Bridge["diag"]["checkRelease"];
+    window.tunnex = bridge;
+    render(<ClientApp />);
+    await openDrawerPage("Settings");
+    expect(await screen.findByText("Version 0.1.20 is available.")).toBeTruthy();
+    expect(screen.getAllByText("Updates are managed by your organization.")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Update to v0.1.20" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Download v0.1.20" })).toBeNull();
+    expect(screen.queryByText("Updates are installed manually in this build.")).toBeNull();
+    expect(screen.queryByText(/updates itself from here/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Check for updates" })).toBeTruthy();
+  });
+
+  it("up to date: still says updates are managed, and the latest-version line stays", async () => {
+    const bridge = fakeBridge({ loggedIn: true });
+    bridge.diag.appInfo = vi.fn().mockResolvedValue(managedInfo) as Bridge["diag"]["appInfo"];
+    bridge.diag.checkRelease = vi.fn().mockResolvedValue({ kind: "current", version: "0.1.16" }) as Bridge["diag"]["checkRelease"];
+    window.tunnex = bridge;
+    render(<ClientApp />);
+    await openDrawerPage("Settings");
+    expect(await screen.findByText("Updates are managed by your organization.")).toBeTruthy();
+    expect(screen.getByText("You have the latest released version.")).toBeTruthy();
+    expect(screen.queryByText("Updates are installed manually in this build.")).toBeNull();
+  });
+});
+
 describe("LOG-NOISE-1", () => {
   it("does not ask for organizations before sign-in", async () => {
     const bridge = fakeBridge({ loggedIn: false });

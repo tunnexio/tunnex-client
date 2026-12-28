@@ -36,8 +36,12 @@ export class NotificationInbox {
   }
   release(result: ReleaseCheck): void {
     if (result.kind === "unavailable") return;
-    const retained = this.entries.filter(entry => entry.kind !== "update_available" || (result.kind === "available" && entry.title === `Update available: v${result.version}`));
+    // MDM-1 D5: when the organization manages updates there is nothing for the user to do, so no
+    // notice is kept or recorded.
+    const managed = result.kind === "available" && result.install === "managed";
+    const retained = this.entries.filter(entry => entry.kind !== "update_available" || (!managed && result.kind === "available" && entry.title === `Update available: v${result.version}`));
     if (retained.length !== this.entries.length) {this.entries = retained; this.save();}
+    if (managed) return;
     // UPD-1: where the user goes depends on whether this device can update from inside the app.
     if (result.kind === "available") this.record("update_available", result.version, `Update available: v${result.version}`, result.install === "in-app" ? "A newer Tunnex desktop version is available. Open Settings, About Tunnex, and choose Update." : "A newer Tunnex desktop version is available. Open the official download page to update.", "global");
   }

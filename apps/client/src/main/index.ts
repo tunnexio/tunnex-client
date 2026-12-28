@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { app, BrowserWindow, shell, protocol, ipcMain, dialog, nativeImage, Notification } from "electron";
+import { execFile } from "node:child_process";
+import { app, BrowserWindow, shell, protocol, ipcMain, dialog, nativeImage, Notification, systemPreferences } from "electron";
 import { resolveBundlePath, looksLikeAsset, contained } from "./bundle";
 import { contentTypeFor } from "./mime";
 import { cspFor } from "./csp";
@@ -25,11 +26,37 @@ import { CLIENT_ENTRY } from "./entry";
 import { ManagedLifecycleCoordinator } from "./managedlifecycle";
 import { startSingleInstance } from "./singleinstance";
 import { NotificationInbox, notificationScope } from "./notificationinbox";
+import {
+  MANAGED_UPDATES_NOTE,
+  WINDOWS_POLICY_KEY,
+  applyUpdatePolicy,
+  firstRunServerUrl,
+  readManagedConfig,
+  type ManagedConfig,
+} from "./managedconfig";
 
 // The SPA bundle (apps/web build). Overridable for dev; falls back to the
 // packaged resources dir.
 function bundleDir(): string {
   return process.env.TUNNEX_BUNDLE_DIR ?? path.join(process.resourcesPath ?? "", "web");
+}
+
+// MDM-1 D4: the organization's managed configuration. macOS: configuration profile for
+// io.tunnex.desktop (NSUserDefaults includes /Library/Managed Preferences). Windows: the HKLM
+// policy key, read with reg.exe from System32 (64-bit view), bounded by a timeout.
+function regQueryPolicy(): Promise<string | null> {
+  const reg = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "reg.exe");
+  return new Promise((resolve) => {
+    execFile(reg, ["query", WINDOWS_POLICY_KEY, "/reg:64"], { timeout: 5000, windowsHide: true }, (error, stdout) =>
+      resolve(error ? null : String(stdout)),
+    );
+  });
+}
+function readPolicy(): Promise<ManagedConfig> {
+  return readManagedConfig(process.platform, {
+    macDefault: (key, type) => systemPreferences.getUserDefault(key, type),
+    regQuery: regQueryPolicy,
+  });
 }
 
 const allowInsecure = process.argv.includes("--allow-insecure-credential-storage");
@@ -150,7 +177,7 @@ function initializePrimary(): void {
   // origin (fetch/history/etc. behave; not the file:// footgun).
   protocol.registerSchemesAsPrivileged([{ scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
   // ⛔ FIRST, BEFORE ANYTHING CAN FAIL. A logger initialised after the code that crashes records
   // everything except the crash.
   initLogging();
@@ -174,6 +201,15 @@ function initializePrimary(): void {
     }
   }
   const config = new Config();
+  // MDM-1 D6: an organization's ServerURL is saved ONCE, before the window opens, and only when
+  // the user has no server yet. It is never read again: credentials are bound to the server they
+  // were minted against, so a later profile change must not move a signed-in user silently.
+  let policy = await readPolicy();
+  const managedServer = firstRunServerUrl(config.getServerUrl(), policy);
+  if (managedServer) {
+    config.commitServerUrl(managedServer);
+    log.info("server URL set from the organization's managed configuration");
+  }
   primaryConfig = config;
   // App-lifetime singletons, built ONCE, not per-window.
   const store = buildCredentialStore(allowInsecure);
@@ -256,14 +292,19 @@ function initializePrimary(): void {
   });
   // ⛔ THE VERSION IS THE ONE UPDATE FACT THAT IS REAL TODAY. It is also the first thing any support
   // conversation asks for, and until now the client could not tell you its own.
-  ipcMain.handle("diag:appInfo", () => ({
+  ipcMain.handle("diag:appInfo", async () => {
+    policy = await readPolicy();
+    return {
     version: desktopVersion,
     // `build.publish` is null in package.json, there is no release channel to query, so the
     // feed is reported as absent rather than assumed present.
     update: updateStatus(AUTOUPDATE_ENABLED, false),
-    // UPD-1: a packaged macOS build installs verified updates itself (Settings, About).
-    inAppUpdates: app.isPackaged && process.platform === "darwin",
-  }));
+    // UPD-1: a packaged macOS build installs verified updates itself (Settings, About), unless
+    // the organization manages updates (MDM-1 D5).
+    inAppUpdates: app.isPackaged && process.platform === "darwin" && !policy.disableInAppUpdates,
+    updatesManaged: policy.disableInAppUpdates,
+    };
+  });
   // Manual update discovery stays main-process owned. The renderer has no ability to choose an
   // endpoint or a destination URL: a compromised client page cannot turn this into an open redirect.
   // UPD-1: the release check also yields an OFFER when this platform can fetch and verify the
@@ -281,8 +322,15 @@ function initializePrimary(): void {
     try {
       const response = await fetch(releaseEndpoint(app.isPackaged, process.env), { headers: { Accept: "application/json" } });
       if (!response.ok) return { kind: "unavailable", reason: "Tunnex could not reach the desktop release service." };
-      const { check, offer } = offerFor(desktopVersion, await response.json(), process.platform, process.arch);
+      // MDM-1 D5: re-read the policy at every check, so a profile that arrives while the app runs
+      // takes effect. Managed: the version is still reported, but there is no offer and no notice.
+      policy = await readPolicy();
+      const { check, offer } = applyUpdatePolicy(
+        offerFor(desktopVersion, await response.json(), process.platform, process.arch),
+        policy,
+      );
       latestOffer = offer;
+      if (policy.disableInAppUpdates && updater.current().kind !== "idle") void updater.cancel();
       notices.release(check);
       return check;
     } catch {
@@ -291,6 +339,7 @@ function initializePrimary(): void {
   });
   ipcMain.handle("update:state", () => updater.current());
   ipcMain.handle("update:start", async () => {
+    if ((await readPolicy()).disableInAppUpdates) throw new Error(MANAGED_UPDATES_NOTE);
     if (!latestOffer) throw new Error("No verified update is available for this device.");
     await updater.start(latestOffer);
     return updater.current();
@@ -299,7 +348,13 @@ function initializePrimary(): void {
     await updater.cancel();
     return updater.current();
   });
-  ipcMain.handle("update:install", () => updater.install());
+  ipcMain.handle("update:install", async () => {
+    if ((await readPolicy()).disableInAppUpdates) {
+      await updater.cancel();
+      throw new Error(MANAGED_UPDATES_NOTE);
+    }
+    return updater.install();
+  });
   ipcMain.handle("diag:openReleaseDownload", () => shell.openExternal(DESKTOP_DOWNLOAD_PAGE));
   // Export writes a COPY the user chooses the location of. The save dialog is a main-process API on
   // purpose: the renderer never learns a filesystem path it did not already have.
@@ -365,6 +420,11 @@ function initializePrimary(): void {
       },
     );
   });
+
+  // MDM-1 D1: the pkg preinstall asks a running app to quit with SIGTERM (an MDM installs as root
+  // with no session to send an Apple Event from). Route it through app.quit() so before-quit runs
+  // the same graceful teardown as Cmd-Q: tunnel down, kill switch released.
+  process.on("SIGTERM", () => app.quit());
 
   createWindow(config);
   if (focusPending) focusPrimaryWindow();

@@ -10,8 +10,9 @@ export const DESKTOP_DOWNLOAD_PAGE = "https://tunnex.io/download";
 
 export type ReleaseCheck =
   // install: "in-app" when the app can fetch and verify the installer itself (UPD-1), "download"
-  // when the user must use the download page; note says why, when it is "download".
-  | { kind: "available"; version: string; install?: "in-app" | "download"; note?: string }
+  // when the user must use the download page, "managed" when the organization pushes versions
+  // (MDM-1 D5: no action offered); note says why.
+  | { kind: "available"; version: string; install?: "in-app" | "download" | "managed"; note?: string }
   | { kind: "current"; version: string }
   | { kind: "unavailable"; reason: string };
 
