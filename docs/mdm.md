@@ -54,7 +54,7 @@ update.
 
 Upload the pkg in **Settings → Computer management → Packages**, add it to a **Policy** (Packages:
 Install), scope it, trigger on check-in or enrollment. For updates, upload the new pkg and point the
-policy (or a Patch Management title using the bundle id `io.tunnex.desktop`) at it.
+policy at it.
 
 ### What users see during an MDM update
 
@@ -151,8 +151,8 @@ macOS tells the user when a LaunchDaemon is added. To approve the Tunnex helper 
 </array>
 ```
 
-(`RuleType` `Label` with `io.tunnex.helper` also works.) Tunnex needs no other privacy (PPPC),
-system extension or network extension payloads: the helper uses the system's `utun` interface.
+(`RuleType` `Label` with `io.tunnex.helper` also works.) Tunnex uses no system extension or
+network extension: the helper uses the system's `utun` interface.
 
 ### Uninstall
 

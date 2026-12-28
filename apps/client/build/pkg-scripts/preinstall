@@ -13,7 +13,8 @@
 # ⛔ pkgbuild runs this script TWICE per install (bundle script + package script, see
 # docs/MDM-1-decisions.md). The second run finds nothing running and must NEVER delete the marker.
 
-# Root-only directory (no user can plant a file or symlink here), emptied at every boot.
+# /private/var/run is root:daemon 775: no ordinary user can plant a file or symlink here. Emptied
+# at every boot.
 REOPEN_MARKER=/private/var/run/io.tunnex.desktop.reopen-after-install
 QUIT_WAIT_SECONDS=30
 
@@ -63,7 +64,9 @@ done
 
 if [ "$REOPEN" = 1 ]; then
   rm -f "$REOPEN_MARKER" 2>/dev/null || true
-  (umask 077 && printf '%s\n' "$CONSOLE_UID" >"$REOPEN_MARKER") 2>/dev/null || true
+  # set -C: the write uses O_EXCL, so it refuses a file or (dangling) symlink that appeared
+  # after the rm instead of following it.
+  (set -C && umask 077 && printf '%s\n' "$CONSOLE_UID" >"$REOPEN_MARKER") 2>/dev/null || true
   chown root:wheel "$REOPEN_MARKER" 2>/dev/null || true
 fi
 exit 0

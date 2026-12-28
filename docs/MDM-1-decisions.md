@@ -79,8 +79,10 @@ helper. This is the same result the in-app update already gives.
 
 ### D2. The reopen marker is root-only and names the user
 
-- Path: `/private/var/run/io.tunnex.desktop.reopen-after-install`. `/private/var/run` is writable
-  only by root, so no user can plant the file or a symlink there. It is not `/tmp` (world-writable)
+- Path: `/private/var/run/io.tunnex.desktop.reopen-after-install`. `/private/var/run` is
+  `root:daemon` mode 775: writable by root and the `daemon` group only, so no ordinary user can
+  plant the file or a symlink there. The preinstall still writes with `set -C` (O_EXCL), so even a
+  file or symlink that appeared there is refused rather than followed. It is not `/tmp` (world-writable)
   and not `/usr/local/tunnex` (`/usr/local` is user-owned on many Intel Macs with Homebrew).
 - Contents: the console user's uid.
 - The postinstall reopens the app for the console user only if the marker is a regular file, not a
