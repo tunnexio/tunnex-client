@@ -45,6 +45,7 @@ const api = {
     readLog: (): Promise<string> => ipcRenderer.invoke("diag:readLog"),
     /** Resolves to the chosen path, or null if the user cancelled the save dialog. */
     exportLog: (): Promise<string | null> => ipcRenderer.invoke("diag:exportLog"),
+    clearLog: (): Promise<void> => ipcRenderer.invoke("diag:clearLog"),
     appInfo: (): Promise<AppInfo> => ipcRenderer.invoke("diag:appInfo"),
     checkRelease: (): Promise<ReleaseCheck> => ipcRenderer.invoke("diag:checkRelease"),
     openReleaseDownload: (): Promise<void> => ipcRenderer.invoke("diag:openReleaseDownload"),

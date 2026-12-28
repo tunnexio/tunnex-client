@@ -483,6 +483,21 @@ export function ClientApp() {
     }
   }
 
+  const [confirmClearLog, setConfirmClearLog] = useState(false);
+  async function onClearLog() {
+    const d = desktop();
+    if (!d?.diag.clearLog) return;
+    try {
+      await d.diag.clearLog();
+      setExported(null);
+      setConfirmClearLog(false);
+      await loadLog();
+    } catch (e) {
+      setConfirmClearLog(false);
+      showProblem(e);
+    }
+  }
+
   async function onExportLog() {
     const d = desktop();
     if (!d) return;
@@ -1590,7 +1605,28 @@ export function ClientApp() {
               >
                 <Icon name="file-text" size={13} /> Reveal
               </button>
+              {desktop()?.diag.clearLog && (
+                <button
+                  type="button"
+                  data-clearlogs
+                  onClick={() => setConfirmClearLog(true)}
+                  className="client-button"
+                >
+                  <Icon name="trash-2" size={13} /> Clear
+                </button>
+              )}
             </div>
+            {confirmClearLog && (
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-ink-body" role="alertdialog" aria-label="Clear the client log?">
+                <span>Clear the client log on this device? Export it first if you need it for support. This cannot be undone.</span>
+                <button type="button" data-confirmclearlogs onClick={() => void onClearLog()} className="client-button">
+                  Clear log
+                </button>
+                <button type="button" onClick={() => setConfirmClearLog(false)} className="client-button">
+                  Cancel
+                </button>
+              </div>
+            )}
             {exported && (
               <p className="mt-2 text-[11px] text-ink-secondary">
                 Saved to {exported}

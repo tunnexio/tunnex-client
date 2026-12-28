@@ -1567,3 +1567,32 @@ describe("LOG-NOISE-1", () => {
     await waitFor(() => expect(bridge.tunnel.managedOrganizations).toHaveBeenCalled());
   });
 });
+
+describe("Logs: Clear", () => {
+  it("asks first, then clears and reloads the log; Cancel does nothing", async () => {
+    const bridge = fakeBridge({ loggedIn: true });
+    const clearLog = vi.fn().mockResolvedValue(undefined);
+    (bridge.diag as unknown as { clearLog: typeof clearLog }).clearLog = clearLog;
+    window.tunnex = bridge;
+    render(<ClientApp />);
+    await openDrawerPage("Logs");
+    fireEvent.click(await screen.findByRole("button", { name: "Clear" }));
+    expect(screen.getByText(/cannot be undone/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(clearLog).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    const reads = (bridge.diag.readLog as unknown as { mock: { calls: unknown[] } }).mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Clear log" }));
+    await waitFor(() => expect(clearLog).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect((bridge.diag.readLog as unknown as { mock: { calls: unknown[] } }).mock.calls.length).toBeGreaterThan(reads));
+    expect(screen.queryByText(/cannot be undone/)).toBeNull();
+  });
+
+  it("older desktop builds without clearLog show no Clear button", async () => {
+    window.tunnex = fakeBridge({ loggedIn: true });
+    render(<ClientApp />);
+    await openDrawerPage("Logs");
+    await screen.findByRole("button", { name: /Export/ });
+    expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
+  });
+});

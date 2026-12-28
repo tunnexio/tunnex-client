@@ -86,6 +86,8 @@ export interface TunnexBridge {
     openLogs(): Promise<void>;
     readLog(): Promise<string>;
     exportLog(): Promise<string | null>;
+    /** Optional: older desktop builds do not expose it. */
+    clearLog?(): Promise<void>;
     appInfo(): Promise<AppInfo>;
     checkRelease(): Promise<ReleaseCheck>;
     openReleaseDownload(): Promise<void>;
