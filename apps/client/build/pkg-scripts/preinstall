@@ -1,0 +1,69 @@
+#!/bin/bash
+# MDM-1 D1 — .pkg preinstall (runs as ROOT, before the payload is written).
+#
+# An MDM (Intune, Kandji, Jamf, ...) installs the pkg silently with `installer -pkg ... -target /`
+# while the user may have Tunnex open. Without this step the postinstall restarted the helper under
+# the still-running OLD app and nobody reopened the new one. So: quit any running Tunnex the way
+# Cmd-Q does (SIGTERM -> app.quit() -> graceful teardown brings the tunnel down and releases the
+# kill switch), wait a bounded time, and if the app was open for the user on screen, leave a
+# root-only marker so the postinstall reopens it once (MDM-1 D2/D3).
+#
+# ⛔ NO `set -e`. A failing preinstall aborts the whole install; nothing here is worth that. Every
+# step tolerates failure and the script always exits 0.
+# ⛔ pkgbuild runs this script TWICE per install (bundle script + package script, see
+# docs/MDM-1-decisions.md). The second run finds nothing running and must NEVER delete the marker.
+
+# Root-only directory (no user can plant a file or symlink here), emptied at every boot.
+REOPEN_MARKER=/private/var/run/io.tunnex.desktop.reopen-after-install
+QUIT_WAIT_SECONDS=30
+
+CONSOLE_USER="$(stat -f%Su /dev/console 2>/dev/null || true)"
+CONSOLE_UID=""
+if [ -n "$CONSOLE_USER" ] && [ "$CONSOLE_USER" != "root" ] && [ "$CONSOLE_USER" != "loginwindow" ]; then
+  CONSOLE_UID="$(id -u "$CONSOLE_USER" 2>/dev/null || true)"
+fi
+
+# Exact process name: Electron's own processes are "Tunnex Helper (...)", the daemon is
+# "tunnex-helper"; neither matches.
+PIDS="$(pgrep -x Tunnex 2>/dev/null || true)"
+if [ -z "$PIDS" ]; then
+  exit 0
+fi
+
+REOPEN=0
+for PID in $PIDS; do
+  case "$PID" in '' | *[!0-9]*) continue ;; esac
+  OWNER_UID="$(ps -o uid= -p "$PID" 2>/dev/null | tr -d ' ' || true)"
+  # Apps of other (fast-user-switched) sessions are quit but never reopened: there is no screen
+  # to open them on.
+  if [ -n "$CONSOLE_UID" ] && [ "$OWNER_UID" = "$CONSOLE_UID" ]; then
+    REOPEN=1
+  fi
+  kill -TERM "$PID" 2>/dev/null || true
+done
+
+WAITED=0
+while [ "$WAITED" -lt "$QUIT_WAIT_SECONDS" ]; do
+  ALIVE=0
+  for PID in $PIDS; do
+    if kill -0 "$PID" 2>/dev/null; then ALIVE=1; fi
+  done
+  if [ "$ALIVE" = 0 ]; then break; fi
+  sleep 1
+  WAITED=$((WAITED + 1))
+done
+
+# Still running after the bounded wait: kill it. The postinstall's helper restart releases any
+# kill switch the dead app left behind (the helper's startup self-heal).
+for PID in $PIDS; do
+  if kill -0 "$PID" 2>/dev/null; then
+    kill -KILL "$PID" 2>/dev/null || true
+  fi
+done
+
+if [ "$REOPEN" = 1 ]; then
+  rm -f "$REOPEN_MARKER" 2>/dev/null || true
+  (umask 077 && printf '%s\n' "$CONSOLE_UID" >"$REOPEN_MARKER") 2>/dev/null || true
+  chown root:wheel "$REOPEN_MARKER" 2>/dev/null || true
+fi
+exit 0

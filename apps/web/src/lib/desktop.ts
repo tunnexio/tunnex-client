@@ -21,10 +21,12 @@ export interface AppInfo {
     | { kind: "ready" };
   /** UPD-1: true when this build updates itself from Settings, About (packaged macOS). */
   inAppUpdates?: boolean;
+  /** MDM-1: the organization turned in-app updates off (configuration profile / policy). */
+  updatesManaged?: boolean;
 }
 
 export type ReleaseCheck =
-  | { kind: "available"; version: string; install?: "in-app" | "download"; note?: string }
+  | { kind: "available"; version: string; install?: "in-app" | "download" | "managed"; note?: string }
   | { kind: "current"; version: string }
   | { kind: "unavailable"; reason: string };
 

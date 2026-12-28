@@ -135,6 +135,11 @@ jobs:
       - name: macOS signing wiring — guards (S6.5b)
         run: node --test scripts/mac-signing.test.cjs
 
+      # MDM-1: the pkg preinstall/postinstall reopen logic, run without root against stubs.
+      - name: macOS pkg scripts — quit and reopen (MDM-1)
+        if: matrix.os == 'macos-15-intel'
+        run: node --test scripts/pkg-scripts.test.cjs
+
       - name: Client — build
         run: pnpm --filter @tunnex/client build
 

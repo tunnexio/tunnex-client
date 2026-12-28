@@ -511,6 +511,11 @@ export function ClientApp() {
     }
   }
 
+  // MDM-1 D5: the organization pushes versions. The version comparison stays; no Update or
+  // Download action, and one sentence says why (main enforces the same).
+  const updatesManaged =
+    releaseCheck?.kind === "available" ? releaseCheck.install === "managed" : appInfo?.updatesManaged === true;
+
   async function checkRelease(): Promise<void> {
     const d = desktop();
     if (!d || checkingRelease) return;
@@ -1465,12 +1470,17 @@ export function ClientApp() {
               <p className="mt-2 text-sm text-ink-body" data-version>
                 Tunnex {appInfo ? `v${appInfo.version}` : "version n/a"}
               </p>
-              {appInfo?.inAppUpdates && releaseCheck?.kind !== "available" && (
+              {updatesManaged && (
+                <p className="mt-2 text-[11px] text-ink-secondary" data-updatesmanaged>
+                  Updates are managed by your organization.
+                </p>
+              )}
+              {!updatesManaged && appInfo?.inAppUpdates && releaseCheck?.kind !== "available" && (
                 <p className="mt-2 text-[11px] text-ink-secondary" data-inappupdates>
                   Tunnex updates itself from here when a new version is available.
                 </p>
               )}
-              {appInfo && !appInfo.inAppUpdates && appInfo.update.kind !== "ready" && !(releaseCheck?.kind === "available" && releaseCheck.install === "in-app") && (
+              {!updatesManaged && appInfo && !appInfo.inAppUpdates && appInfo.update.kind !== "ready" && !(releaseCheck?.kind === "available" && releaseCheck.install === "in-app") && (
                 <p className="mt-2 text-[11px] text-ink-secondary">
                   <span title={appInfo.update.reason}>Updates are installed manually in this build.</span>
                 </p>
@@ -1556,7 +1566,7 @@ export function ClientApp() {
                   Cancel
                 </button>
               )}
-              {releaseCheck?.kind === "available" && (releaseCheck.install !== "in-app" || updateState.kind === "failed") && (
+              {releaseCheck?.kind === "available" && !updatesManaged && (releaseCheck.install !== "in-app" || updateState.kind === "failed") && (
                 <button
                   type="button"
                   data-downloadupdate
