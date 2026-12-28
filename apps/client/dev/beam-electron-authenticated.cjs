@@ -6,6 +6,7 @@ const os = require("node:os");
 const http = require("node:http");
 const assert = require("node:assert/strict");
 const { app, BrowserWindow, shell, clipboard } = require("electron");
+const { jsLiteral } = require("./jsliteral.cjs");
 const cp = new URL(process.env.BEAM_TEST_CP_URL || "http://127.0.0.1:18283");
 if (
   !["127.0.0.1", "localhost", "[::1]"].includes(cp.hostname) ||
@@ -139,7 +140,7 @@ async function click(label, articleName) {
   await until(
     () =>
       evaluate(
-        `(()=>{const root=${articleName ? `Array.from(document.querySelectorAll('article')).find(a=>a.querySelector('h3')?.textContent===${JSON.stringify(articleName)})` : "document"};const button=root&&Array.from(root.querySelectorAll('button')).find(b=>b.textContent.trim()===${JSON.stringify(label)});if(!button||button.disabled)return false;button.click();return true})()`,
+        `(()=>{const root=${articleName ? `Array.from(document.querySelectorAll('article')).find(a=>a.querySelector('h3')?.textContent===${jsLiteral(articleName)})` : "document"};const button=root&&Array.from(root.querySelectorAll('button')).find(b=>b.textContent.trim()===${jsLiteral(label)});if(!button||button.disabled)return false;button.click();return true})()`,
       ),
     `Button unavailable: ${label}`,
   );
@@ -198,7 +199,7 @@ async function screenshot(name) {
 async function createThroughUI(name, port, duration = 900) {
   await click("New share");
   await evaluate(
-    `(()=>{for(const [label,value]of [['App name',${JSON.stringify(name)}],['Local port',${JSON.stringify(String(port))}]]){const input=document.querySelector('[aria-label="'+label+'"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));}})()`,
+    `(()=>{for(const [label,value]of [['App name',${jsLiteral(name)}],['Local port',${jsLiteral(String(port))}]]){const input=document.querySelector('[aria-label="'+label+'"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));}})()`,
   );
   await pause(100);
   await click("Check app");
@@ -207,7 +208,7 @@ async function createThroughUI(name, port, duration = 900) {
     "Real local origin did not respond",
   );
   await evaluate(
-    `(()=>{const select=Array.from(document.querySelectorAll('select')).find(s=>s.closest('label')?.textContent.includes('Link lifetime'));Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(select,${JSON.stringify(String(duration))});select.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('fieldset input[type=checkbox]').click();})()`,
+    `(()=>{const select=Array.from(document.querySelectorAll('select')).find(s=>s.closest('label')?.textContent.includes('Link lifetime'));Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(select,${jsLiteral(String(duration))});select.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('fieldset input[type=checkbox]').click();})()`,
   );
   await click("Create share");
   const share = await waitShare(name, "active", "live");
@@ -252,7 +253,10 @@ async function qualifyPublish() {
     const actual = await clipboard.readText();
     if (actual !== new URL(share.url).href)
       throw Error(
-        `Clipboard value ${JSON.stringify(actual)} differs from ${JSON.stringify(new URL(share.url).href)}`,
+        "Clipboard value " +
+          JSON.stringify(actual) +
+          " differs from " +
+          JSON.stringify(new URL(share.url).href),
       );
     return true;
   }, "Canonical clipboard link missing");
@@ -448,7 +452,7 @@ async function qualifyReopen() {
     assert.equal(share.local_status, "offline");
     assert.equal(
       await evaluate(
-        `window.tunnex.beam.retry(${JSON.stringify(id)}).then(()=>false,()=>true)`,
+        `window.tunnex.beam.retry(${jsLiteral(id)}).then(()=>false,()=>true)`,
       ),
       true,
     );
