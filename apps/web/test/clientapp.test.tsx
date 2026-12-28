@@ -1549,3 +1549,50 @@ describe("UPD-1 About text", () => {
     expect(screen.queryByText(/updates itself from here/)).toBeNull();
   });
 });
+
+describe("LOG-NOISE-1", () => {
+  it("does not ask for organizations before sign-in", async () => {
+    const bridge = fakeBridge({ loggedIn: false });
+    window.tunnex = bridge;
+    render(<ClientApp />);
+    await screen.findByRole("button", { name: "Open navigation" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(bridge.tunnel.managedOrganizations).not.toHaveBeenCalled();
+  });
+
+  it("asks for organizations once signed in", async () => {
+    const bridge = fakeBridge({ loggedIn: true });
+    window.tunnex = bridge;
+    render(<ClientApp />);
+    await waitFor(() => expect(bridge.tunnel.managedOrganizations).toHaveBeenCalled());
+  });
+});
+
+describe("Logs: Clear", () => {
+  it("asks first, then clears and reloads the log; Cancel does nothing", async () => {
+    const bridge = fakeBridge({ loggedIn: true });
+    const clearLog = vi.fn().mockResolvedValue(undefined);
+    (bridge.diag as unknown as { clearLog: typeof clearLog }).clearLog = clearLog;
+    window.tunnex = bridge;
+    render(<ClientApp />);
+    await openDrawerPage("Logs");
+    fireEvent.click(await screen.findByRole("button", { name: "Clear" }));
+    expect(screen.getByText(/cannot be undone/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(clearLog).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    const reads = (bridge.diag.readLog as unknown as { mock: { calls: unknown[] } }).mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Clear log" }));
+    await waitFor(() => expect(clearLog).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect((bridge.diag.readLog as unknown as { mock: { calls: unknown[] } }).mock.calls.length).toBeGreaterThan(reads));
+    expect(screen.queryByText(/cannot be undone/)).toBeNull();
+  });
+
+  it("older desktop builds without clearLog show no Clear button", async () => {
+    window.tunnex = fakeBridge({ loggedIn: true });
+    render(<ClientApp />);
+    await openDrawerPage("Logs");
+    await screen.findByRole("button", { name: /Export/ });
+    expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
+  });
+});

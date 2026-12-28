@@ -1,3 +1,4 @@
+import { quietBackgroundRead } from "./ipcnoise";
 import * as fs from "node:fs";
 import { randomUUID } from "node:crypto";
 import * as path from "node:path";
@@ -178,7 +179,8 @@ export function registerIpc(
   });
   beamHandle("beam:view",input=>beam.view(input as import("./beamtypes").BeamInventory | undefined));
   beamHandle("beam:shared",input=>beam.shared(input as import("./beamtypes").BeamInventory | undefined));
-  beamHandle("beam:notifications",()=>beam.notifications());
+  // LOG-NOISE-1: a background poll; offline / slow / signed-out / session-changed resolve null.
+  beamHandle("beam:notifications",()=>quietBackgroundRead("beam:notifications",()=>beam.notifications(),line=>console.warn(line)));
   beamHandle("beam:openSharedLink",id=>beam.openShared(id as string,url=>shell.openExternal(url)));
   beamHandle("beam:checkLocal",target=>beam.check(target));
   beamHandle("beam:create",input=>beam.create(input as BeamCreate));

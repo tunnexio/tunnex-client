@@ -12,7 +12,8 @@ import { gracefulQuit } from "./quitguard";
 import { TunnelTray } from "./tray";
 import { initUpdater } from "./updater";
 import { setupPageDataUrl } from "./setup";
-import { initLogging, logFilePath, readLogTail } from "./logging";
+import { initLogging, log, logFilePath, readLogTail } from "./logging";
+import { clearLogFiles } from "./logclear";
 import { updateStatus } from "./updateview";
 import { DESKTOP_DOWNLOAD_PAGE } from "./releaseview";
 import { offerFor, releaseEndpoint, type UpdateOffer } from "./updateoffer";
@@ -247,6 +248,12 @@ function initializePrimary(): void {
     shell.showItemInFolder(logFilePath());
   });
   ipcMain.handle("diag:readLog", () => readLogTail());
+  // Logs → Clear (after an in-page confirmation). Empties main.log, deletes the rotated copy, and
+  // leaves one line so the cleared log is not mistaken for "nothing ever happened".
+  ipcMain.handle("diag:clearLog", () => {
+    clearLogFiles(logFilePath());
+    log.info("log cleared by the user");
+  });
   // ⛔ THE VERSION IS THE ONE UPDATE FACT THAT IS REAL TODAY. It is also the first thing any support
   // conversation asks for, and until now the client could not tell you its own.
   ipcMain.handle("diag:appInfo", () => ({
